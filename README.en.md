@@ -5,11 +5,19 @@
 <div align="center">
   <a href="README.md">简体中文</a> · <a href="README.en.md">English</a>
   <br><br>
-  <img alt="Platform Windows" src="https://img.shields.io/badge/Windows-10%2F11-082942?style=flat-square">
-  <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10.0-7b72ff?style=flat-square">
+  <img alt="Platform Windows" src="https://img.shields.io/badge/Windows-10%2F11_x64-082942?style=flat-square">
+  <img alt=".NET 10 LTS" src="https://img.shields.io/badge/.NET-10.0_LTS-7b72ff?style=flat-square">
+  <img alt="Zero-Key Local" src="https://img.shields.io/badge/Default-Zero--Key_Local-08b982?style=flat-square">
+  <img alt="Offline OneCore Voice" src="https://img.shields.io/badge/Voice-Offline_OneCore_+_CosyVoice2-0ea5e9?style=flat-square">
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-08b982?style=flat-square">
   <img alt="Version 2.6.0" src="https://img.shields.io/badge/Version-2.6.0-7b72ff?style=flat-square">
-  <img alt="Status MVP" src="https://img.shields.io/badge/Status-MVP-f0a24b?style=flat-square">
+  <br><br>
+  <a href="#riftlens-26">Highlights</a> ·
+  <a href="#modes-and-performance">Modes & Benchmarks</a> ·
+  <a href="#data-flow">Privacy & Data Flow</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#game-compatibility-and-disclaimer">Disclaimer</a>
 </div>
 
 > [!IMPORTANT]
@@ -26,6 +34,16 @@
 
 > [!NOTE]
 > 2.6 builds on the 2.4/2.5 (.NET 10 LTS, 2× faster local OCR, window-targeted 24bpp capture, global hotkeys, LRU caches, dual-mode zero-key architecture) local-first privacy foundation under the MIT License. Vision mode remains opt-in and off by default.
+
+## Modes and performance
+
+| Layer | Built-in Local (Zero-Key Default) | Custom API / Neural TTS (Optional) |
+| :--- | :--- | :--- |
+| **OCR** | Bundled PP-OCRv5 Mobile ONNX (100% local, **12–22 ms** warm P50) | Opt-in Vision mode (official `deepseek-flash` multimodal default) |
+| **Translation** | **110+ Korean LoL callouts + 173 champions + glossary** (<1 ms) → auto-detected localhost Ollama → documented MyMemory fallback | One-click presets: **DeepSeek (`deepseek-flash`)**, **SiliconFlow** (free LLM), **Zhipu (`glm-4-flash` free)**, **Alibaba DashScope**, **Local Ollama** |
+| **Speech** | **100% offline Windows OneCore (`Windows.Media.SpeechSynthesis`)** — `Kangkang` / `Yaoyao` / `Huihui` / Win11 Natural (**46–127 ms** WAV, never 403) + SSML pauses + urgent chime | One-click presets for **SiliconFlow `CosyVoice2-0.5B`** or localhost **`Kokoro-FastAPI` / `CosyVoice`**, with seamless fallback to offline OneCore |
+| **Footprint** | **63.6 MB** portable folder (**38.8 MB** zip), no server, no telemetry | Same binary; API keys stored exclusively in Windows Credential Manager |
+| **Verification** | **63 C# automated checks** (incl. live offline WAV synthesis & OCR challenge-set gate) + bilingual WebUI click tests | Covers endpoint normalization, `instructions` 400 downgrade, and localhost probing |
 
 ## What it is
 
@@ -68,8 +86,8 @@ It does not read game memory, inject into the game, simulate keyboard or mouse i
 | Data | Destination | Persisted by RiftLens |
 | --- | --- | --- |
 | Selected-region screenshots | Local OCR mode keeps crops in memory for change detection and PaddleOCR/ONNX Runtime. After explicit DeepSeek Vision consent, a local large-obstruction preflight runs first; HUD-only frames stay local; accepted player-chat crops are sent as JPEG at native size. Real-evaluation capture can separately write crops to a chosen local folder | No storage by default; network transfer only after Vision consent and local preflight; local files only after explicit recording |
-| New OCR text, speaker label, champion matches, and summary preferences | User-configured OpenAI-compatible translation endpoint | No |
-| AI-generated spoken summary | Microsoft Edge online speech when neural speech is enabled | No |
+| New OCR text, speaker label, champion matches, and summary preferences | Built-in Local mode resolves 110+ phrases/glossary on-device, probes localhost Ollama (`127.0.0.1:11434`), and uses MyMemory only for unresolved free-form lines; Custom API mode sends text to your configured endpoint | No |
+| Spoken narration text | **Synthesized 100% offline via Windows OneCore (`Windows.Media.SpeechSynthesis`) by default** (zero network). Sent externally only when a cloud TTS endpoint is configured | In-memory LRU cache only |
 | API key | Windows Credential Manager under `RiftLens/TranslationApi` | Yes, protected for the current Windows user |
 | Other settings and coordinates | `%LOCALAPPDATA%\RiftLens\settings.json`, without the key | Yes |
 | Translation history | In memory and on screen by default. If the user enables local saving, JSONL is written under the current user's RiftLens local-data directory | No by default; yes only after explicit opt-in |
@@ -110,11 +128,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./run.ps1
 5. Compare the “OCR source” and translation columns in the home-page history card to tune HUD scale, chat font size, and selection bounds.
 
 > [!NOTE]
-> RiftLens is BYOK (Bring Your Own Key). It does not provide, share, or preconfigure a DeepSeek/OpenAI key. DeepSeek is only the default; the compatible endpoint and model are configurable.
+> **Zero-key local by default; BYOK for Custom API.** RiftLens works out of the box without any API key. When switching to Custom API mode, RiftLens never provides, shares, or pre-configures anyone's key — your key is kept solely in Windows Credential Manager.
 
 ## Interface
 
-The 2.3 workspace keeps the 2.2 single-page layout: API connection, voice controls, system information, and translation history stay visible together. Recognition mode and Vision consent live in settings. In-game translation and floating controls remain lightweight native windows.
+The 2.6 workspace keeps the clean porcelain single-page layout: translation readiness, voice controls (including one-click **Preview voice**), system info, and live history stay visible together. Translation mode, provider presets, offline OneCore voices, local TTS probing, and Vision consent live in the settings drawer. In-game overlays and floating controls remain lightweight native windows.
 
 ## Architecture
 
@@ -156,8 +174,8 @@ Outputs go only to the Git-ignored `artifacts/` directory. Windows CI builds, ru
 - OCR accuracy varies with chat size, HUD scale, moving backgrounds, font outlines, stream compression, and selected bounds; no fixed accuracy rate is claimed yet.
 - Classification favors avoiding system-message speech, but new client versions and custom localization may still introduce unknown formats.
 - Capture regions follow the League client as window-relative ratios when the client can be identified; absolute-screen fallback regions may still need re-selection after display or resolution changes.
-- AI translation and neural speech depend on the user's network and third-party service availability.
-- This remains a personal early MVP. The 2.3 package passes the included automated checks, but users should still scan downloads with current antivirus software and expect real-match edge cases.
+- Optional cloud AI and cloud TTS depend on network and provider availability; default local OCR, local phrase translation, and Windows OneCore speech work completely offline.
+- This remains a personal open-source project. The 2.6 release passes all **63 automated C# self-tests** and bilingual WebUI interaction checks, though users should still scan downloads with antivirus software and expect real-match edge cases.
 
 ## Game compatibility and disclaimer
 
@@ -171,7 +189,7 @@ League of Legends, champion names, Data Dragon data, and related properties belo
 
 Original RiftLens source code is licensed under the [MIT License](LICENSE), Copyright © 2026 Nixz. Third-party software and data retain their own licenses, including PaddleOCR models, Microsoft ONNX Runtime, Tesseract, tessdata_fast, the Tesseract .NET wrapper, Leptonica, NAudio, Microsoft WebView2, and Riot Data Dragon. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-When Microsoft online speech is used, its voices and service remain subject to Microsoft's terms and availability. RiftLens does not own or resell those voices.
+Built-in offline speech uses the standard Windows `Windows.Media.SpeechSynthesis` API already present on Windows; any optional cloud TTS endpoint you configure remains governed by that provider's terms.
 
 ## Contributing and security
 

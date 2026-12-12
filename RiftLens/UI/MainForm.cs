@@ -241,6 +241,13 @@ public sealed class MainForm : Form
                     InterfacePalette = _settings.InterfacePalette,
                     CustomThemeColor = _settings.CustomThemeColor
                 };
+                _speech.SetVoicePreset(_settings.VoicePreset);
+                _speech.SetUrgentAudioCueEnabled(_settings.UrgentAudioCueEnabled);
+                _speech.SetOutputDevice(_settings.OutputDeviceIndex);
+                ConfigureCustomSpeechClientIfNeeded();
+                UpdateGlobalHotkeys();
+                _workspace.EndpointStatusMessage = string.Empty;
+                _workspace.TtsStatusMessage = string.Empty;
                 ApplyNativeLanguage();
                 SyncWorkspaceFromSettings();
                 await _settingsStore.SaveAsync(_settings);
@@ -1328,33 +1335,77 @@ public sealed class MainForm : Form
             _settings.VisionApiModel = endpoint.VisionModel.Trim();
         }
         await _settingsStore.SaveAsync(_settings);
+
+        string statusText;
+        if (parsed.IsLoopback && parsed.Port == 11434)
+        {
+            _workspace.EndpointStatusMessage = L("正在检测本机 Ollama（127.0.0.1:11434）连接状态…", "Checking local Ollama on 127.0.0.1:11434…");
+            _workspace.Invalidate();
+            var ollama = await LocalServiceProbe.TryDetectOllamaAsync();
+            statusText = ollama is not null
+                ? L($"已连接本机 Ollama（检测到模型：{ollama.Model}），免 Key 可直接使用。",
+                    $"Connected to local Ollama (model: {ollama.Model}). Ready with zero API key.")
+                : L("已保存本机 Ollama 地址，但暂未检测到 11434 端口运行，请先启动 Ollama。",
+                    "Saved local Ollama URL, but port 11434 is not responding yet. Start Ollama first.");
+        }
+        else if (!_hasApiKey && _settings.TranslationMode == TranslationProviderMode.CustomApi)
+        {
+            statusText = L(
+                $"已保存端点（{model}）；请先在首页填写并保存对应平台的 API Key 后再开启自定义 API 翻译。",
+                $"Saved endpoint ({model}). Save your provider API key on Home before starting Custom API mode.");
+        }
+        else
+        {
+            statusText = L(
+                $"已保存翻译端点与模型（{model}）；下次开始翻译时生效。",
+                $"Saved API endpoint and model ({model}). Applies on next start.");
+        }
+
+        _workspace.EndpointStatusMessage = statusText;
         UpdateReadiness();
-        SetStatus(L(
-            $"已更新翻译端点与模型（{model}）；下次开始翻译时生效。",
-            $"Updated API endpoint and model ({model}). Applies on next start."));
+        SetStatus(statusText);
     }
 
     private async Task ProbeLocalTtsAsync()
     {
-        SetStatus(L("正在检测本机神经语音服务（Kokoro / CosyVoice / 本地 TTS）…", "Probing local neural TTS servers…"));
-        var found = await LocalServiceProbe.TryDetectLocalTtsAsync();
-        if (found is null)
+        if (_workspace.ProbeLocalTtsPending)
         {
-            SetStatus(L(
-                "未检测到本机 TTS 服务（端口 8880 / 9880 / 5050）；已继续使用内置高码率自然语音。",
-                "No local TTS server detected on ports 8880/9880/5050; continuing with built-in natural voice."));
             return;
         }
+        _workspace.ProbeLocalTtsPending = true;
+        var probing = L("正在检测本机神经语音服务（8880 / 9880 / 5050）…", "Probing local neural TTS servers (8880 / 9880 / 5050)…");
+        _workspace.TtsStatusMessage = probing;
+        SetStatus(probing);
+        try
+        {
+            var found = await LocalServiceProbe.TryDetectLocalTtsAsync();
+            if (found is null)
+            {
+                var notFound = L(
+                    "未检测到运行中的本机 TTS 服务（8880 / 9880 / 5050）；当前继续使用 100% 离线的 Windows OneCore 语音。",
+                    "No local TTS server detected on ports 8880/9880/5050; continuing with offline Windows OneCore voice.");
+                _workspace.TtsStatusMessage = notFound;
+                SetStatus(notFound);
+                return;
+            }
 
-        _settings.CustomTtsBaseUrl = found.BaseUrl;
-        _settings.CustomTtsModel = found.Model;
-        _settings.CustomTtsVoice = found.Voice;
-        ConfigureCustomSpeechClientIfNeeded();
-        await _settingsStore.SaveAsync(_settings);
-        _workspace.ApplySettings(_settings, _settings.MinimizeAfterStart);
-        SetStatus(L(
-            $"已检测到并切换到本机语音服务：{found.Name}（{found.BaseUrl}）。",
-            $"Detected and switched to local TTS: {found.Name} ({found.BaseUrl})."));
+            _settings.CustomTtsBaseUrl = found.BaseUrl;
+            _settings.CustomTtsModel = found.Model;
+            _settings.CustomTtsVoice = found.Voice;
+            ConfigureCustomSpeechClientIfNeeded();
+            await _settingsStore.SaveAsync(_settings);
+            _workspace.ApplySettings(_settings, _settings.MinimizeAfterStart);
+            var ok = L(
+                $"已检测到并切换到本机语音服务：{found.Name}（{found.BaseUrl}），可点击“试听语音”立即体验。",
+                $"Detected and connected local TTS: {found.Name} ({found.BaseUrl}). Click Preview voice to test.");
+            _workspace.TtsStatusMessage = ok;
+            SetStatus(ok);
+        }
+        finally
+        {
+            _workspace.ProbeLocalTtsPending = false;
+            _workspace.Invalidate();
+        }
     }
 
     private async Task SaveTtsEndpointAsync(TtsEndpointUpdate endpoint)
@@ -1364,13 +1415,16 @@ public sealed class MainForm : Form
             ? OpenAiCompatibleSpeechClient.DefaultModel
             : endpoint.Model.Trim();
         var voice = endpoint.Voice.Trim();
+        Uri? parsed = null;
         if (!string.IsNullOrWhiteSpace(baseUrl)
-            && (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var parsed)
+            && (!Uri.TryCreate(baseUrl, UriKind.Absolute, out parsed)
                 || parsed.Scheme is not ("https" or "http")))
         {
-            SetStatus(L(
-                "语音接口地址格式不正确，请填写完整的 http/https 地址，或留空恢复默认语音。",
-                "Invalid TTS base URL. Enter a full HTTP/HTTPS URL or leave blank for default neural voice."));
+            var err = L(
+                "语音接口地址格式不正确，请填写完整的 http/https 地址，或留空恢复本机离线语音。",
+                "Invalid TTS base URL. Enter a full HTTP/HTTPS URL or leave blank for built-in offline voice.");
+            _workspace.TtsStatusMessage = err;
+            SetStatus(err);
             UpdateReadiness();
             return;
         }
@@ -1381,9 +1435,26 @@ public sealed class MainForm : Form
         ConfigureCustomSpeechClientIfNeeded();
         await _settingsStore.SaveAsync(_settings);
         _workspace.ApplySettings(_settings, _settings.MinimizeAfterStart);
-        SetStatus(string.IsNullOrWhiteSpace(baseUrl)
-            ? L("已恢复默认晓晓神经语音。", "Restored default neural voice.")
-            : L($"已切换到自定义语音端点（{model}）。", $"Switched to custom TTS endpoint ({model})."));
+
+        string status;
+        if (string.IsNullOrWhiteSpace(baseUrl))
+        {
+            status = L("已恢复默认本机离线语音（Windows OneCore · 0 联网）。", "Restored built-in offline Windows OneCore voice.");
+        }
+        else if (parsed is not null && !parsed.IsLoopback && !_hasApiKey)
+        {
+            status = L(
+                $"已保存云端语音端点（{model}）；请先在首页保存对应 API Key，未配置前将自动回退本机离线语音。",
+                $"Saved cloud TTS endpoint ({model}). Save your API key on Home; falls back to offline voice until configured.");
+        }
+        else
+        {
+            status = L(
+                $"已切换到自定义语音端点（{model}），点击“试听语音”可立即测试连接与音质。",
+                $"Switched to custom TTS endpoint ({model}). Click Preview voice to verify playback.");
+        }
+        _workspace.TtsStatusMessage = status;
+        SetStatus(status);
     }
 
     private void UpdateGlobalHotkeys()
@@ -1464,12 +1535,12 @@ public sealed class MainForm : Form
             _hasApiKey = true;
             _settings.TranslationMode = TranslationProviderMode.CustomApi;
             _workspace.TranslationMode = (int)_settings.TranslationMode;
-            await _settingsStore.SaveAsync(_settings);
             _workspace.ApiKeyText = string.Empty;
+            ConfigureCustomSpeechClientIfNeeded();
             await _settingsStore.SaveAsync(_settings);
             SetStatus(L(
-                "API Key 已保存到 Windows 凭据管理器。现在可以从首页开始翻译。",
-                "The API key was saved to Windows Credential Manager. You can now start from Home."));
+                "API Key 已保存到 Windows 凭据管理器，并已同步自定义翻译与语音连接。",
+                "API key saved to Windows Credential Manager and synced with custom API & TTS settings."));
             UpdateReadiness();
         }
         catch (Exception exception)

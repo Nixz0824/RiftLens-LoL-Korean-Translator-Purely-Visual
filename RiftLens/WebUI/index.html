@@ -51,8 +51,8 @@
           <article class="step-card">
             <span class="step-kicker">Step 1.</span>
             <div class="step-icon" aria-hidden="true"><svg><use href="#i-lock"/></svg></div>
-            <h2 data-i18n="连接翻译服务">连接翻译服务</h2>
-            <p data-i18n="输入自己的 API Key，连接用户选择的翻译服务。">输入自己的 API Key，连接用户选择的翻译服务。</p>
+            <h2 data-i18n="开箱即用 / 可选 API">开箱即用 / 可选 API</h2>
+            <p data-i18n="默认本机免 Key 即可翻译与离线播报；高级用户也可接入 DeepSeek、硅基流动或智谱 API。">默认本机免 Key 即可翻译与离线播报；高级用户也可接入 DeepSeek、硅基流动或智谱 API。</p>
             <div class="step-visual"><div class="key-preview"><span>••••••••••••</span><i>✓</i></div></div>
             <div class="step-note" data-i18n="API Key 只保存在 Windows 凭据管理器">API Key 只保存在 Windows 凭据管理器</div>
           </article>
@@ -102,7 +102,7 @@
         <div class="home-grid">
           <section class="left-stack" aria-label="连接、语音与系统信息" data-i18n-aria="连接、语音与系统信息">
             <article class="home-card api-card">
-              <header class="card-heading"><h2 data-i18n="API连接">API连接</h2><span class="card-badge" id="api-model-label">DeepSeek V4</span></header>
+              <header class="card-heading"><h2 data-i18n="API连接">API连接</h2><span class="card-badge" id="api-model-label">默认本地免 Key</span></header>
               <form id="api-form" novalidate>
                 <div class="api-row"><label for="api-key">API Key</label><span class="api-input-shell"><input id="api-key" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false" aria-describedby="api-feedback" required></span></div>
                 <p class="field-feedback" id="api-feedback" aria-live="polite" aria-atomic="true"></p>
@@ -111,7 +111,7 @@
             </article>
 
             <article class="home-card voice-card">
-              <header class="card-heading"><h2 data-i18n="语音播报">语音播报</h2><span class="card-badge" data-i18n="Windows神经语音-晓晓">Windows神经语音-晓晓</span></header>
+              <header class="card-heading"><h2 data-i18n="语音播报">语音播报</h2><span class="card-badge">离线语音 · 康康</span></header>
               <div class="voice-controls">
                 <div class="voice-row"><label for="auto-speech" data-i18n="自动播报">自动播报</label><span></span><label class="switch"><input id="auto-speech" type="checkbox" checked aria-label="自动播报" data-i18n-aria="自动播报"><i></i></label></div>
                 <div class="voice-row"><label for="voice-volume" data-i18n="播报音量">播报音量</label><input id="voice-volume" type="range" min="0" max="100" value="65"><output id="voice-volume-value">65%</output></div>
@@ -124,7 +124,7 @@
 
             <article class="home-card system-card">
               <header class="card-heading"><h2 data-i18n="系统信息">系统信息</h2><button class="author-button" data-action="showAbout" data-i18n="作者：github/Nixz0824">作者：github/Nixz0824</button></header>
-              <div class="system-copy"><p data-i18n="基于 MIT 协议开源的个人实践项目，支持自由查阅与合规使用。">基于 MIT 协议开源的个人实践项目，支持自由查阅与合规使用。</p><p id="recognition-model-text">识别：本地 PP-OCRv5（韩/中/英）</p><footer><span id="version-text">版本号：RiftLens-2.5.0</span><button class="pill-button" data-action="checkUpdate" data-i18n="检查更新">检查更新</button></footer></div>
+              <div class="system-copy"><p data-i18n="基于 MIT 协议开源的个人实践项目，支持自由查阅与合规使用。">基于 MIT 协议开源的个人实践项目，支持自由查阅与合规使用。</p><p id="recognition-model-text">识别：本地 PP-OCRv5（韩/中/英）</p><footer><span id="version-text">版本号：RiftLens-2.6.0</span><button class="pill-button" data-action="checkUpdate" data-i18n="检查更新">检查更新</button></footer></div>
             </article>
           </section>
 
@@ -171,6 +171,7 @@
             <div class="advanced-row"><label for="api-model-input" data-i18n="模型名称">模型名称</label><input id="api-model-input" class="advanced-input" type="text" spellcheck="false" value="deepseek-flash" placeholder="deepseek-flash"></div>
             <div class="advanced-row" id="vision-model-row" hidden><label for="vision-model-input" data-i18n="视觉模型">视觉模型</label><input id="vision-model-input" class="advanced-input" type="text" spellcheck="false" value="deepseek-flash" placeholder="deepseek-flash"></div>
             <div class="endpoint-actions"><button type="button" class="pill-button" id="save-api-endpoint" data-i18n="保存端点设置">保存端点设置</button></div>
+            <p class="inline-status" id="api-endpoint-status" role="status" aria-live="polite" hidden></p>
           </section>
           <section class="vision-experiment-section"><h3 data-i18n="识别引擎">识别引擎</h3><div class="advanced-row"><label for="recognition-mode" data-i18n="识别模式">识别模式</label><select id="recognition-mode"><option value="0" data-i18n="本地 OCR（默认）">本地 OCR（默认）</option><option value="1" data-i18n="DeepSeek Vision（实验）">DeepSeek Vision（实验）</option></select></div><p class="vision-note" id="vision-note" data-i18n="Vision 模式会把用户框选区域截图发送给所配置的视觉模型；不会发送全屏，也不会读取游戏内存。" hidden>Vision 模式会把用户框选区域截图发送给所配置的视觉模型；不会发送全屏，也不会读取游戏内存。</p><label class="advanced-check vision-consent" id="vision-consent-row" hidden><input id="vision-consent" type="checkbox"><span data-i18n="我同意将框选区域截图发送给 DeepSeek Vision">我同意将框选区域截图发送给 DeepSeek Vision</span></label></section>
           <section class="tts-endpoint-section">
@@ -182,6 +183,7 @@
             <div class="advanced-row"><label for="tts-model-input" data-i18n="语音模型">语音模型</label><input id="tts-model-input" class="advanced-input" type="text" spellcheck="false" value="FunAudioLLM/CosyVoice2-0.5B" placeholder="FunAudioLLM/CosyVoice2-0.5B / kokoro"></div>
             <div class="advanced-row"><label for="tts-voice-input" data-i18n="语音音色">语音音色</label><input id="tts-voice-input" class="advanced-input" type="text" spellcheck="false" value="" placeholder="FunAudioLLM/CosyVoice2-0.5B:alex / zf_xiaoxiao"></div>
             <div class="endpoint-actions"><button type="button" class="pill-button" id="test-speech-button" data-action="testSpeech" data-i18n="试听语音">试听语音</button><button type="button" class="pill-button" id="probe-local-tts" data-action="probeLocalTts" data-i18n="检测本机语音">检测本机语音</button><button type="button" class="pill-button" id="save-tts-endpoint" data-i18n="保存语音端点">保存语音端点</button></div>
+            <p class="inline-status" id="tts-probe-status" role="status" aria-live="polite" hidden></p>
           </section>
           <section><h3 data-i18n="屏显与悬浮">屏显与悬浮</h3><div class="advanced-row"><span data-i18n="输出方式">输出方式</span><div class="segment" id="output-mode" role="group" aria-label="输出方式" data-i18n-aria="输出方式"><button data-value="0" data-i18n="仅屏显">仅屏显</button><button data-value="1" data-i18n="仅播报">仅播报</button><button data-value="2" data-i18n="屏显 + 播报">屏显 + 播报</button></div></div><div class="advanced-row"><label for="overlay-placement" data-i18n="显示位置">显示位置</label><select id="overlay-placement"><option value="0" data-i18n="自动避让">自动避让</option><option value="1" data-i18n="识别区上方">识别区上方</option><option value="2" data-i18n="识别区下方">识别区下方</option><option value="3" data-i18n="识别区左侧">识别区左侧</option><option value="4" data-i18n="识别区右侧">识别区右侧</option><option value="5" data-i18n="自定义区域">自定义区域</option></select></div><div class="advanced-row"><label for="overlay-opacity" data-i18n="文字透明度">文字透明度</label><input id="overlay-opacity" type="range" min="20" max="90" value="68"><output id="opacity-value">68%</output></div></section>
           <section><h3 data-i18n="玩家聊天语音">玩家聊天语音</h3><label class="advanced-check"><input id="urgent-player-speech" type="checkbox" checked><span data-i18n="紧急提醒">紧急提醒</span></label><label class="advanced-check"><input id="important-player-speech" type="checkbox" checked><span data-i18n="重点沟通">重点沟通</span></label><label class="advanced-check"><input id="neutral-player-speech" type="checkbox"><span data-i18n="中性闲聊">中性闲聊</span></label></section>

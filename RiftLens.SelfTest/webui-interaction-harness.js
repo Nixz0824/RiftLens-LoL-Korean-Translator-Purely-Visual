@@ -108,6 +108,14 @@
       expectMessage("testSpeech");
       click("#probe-local-tts");
       expectMessage("probeLocalTts");
+      verify(document.querySelector("#probe-local-tts").disabled
+        && document.querySelector("#probe-local-tts").getAttribute("aria-busy") === "true",
+        "Local TTS probe button has no pending state");
+      window.__riftLensHostMessage({ data: { type: "state", data: { probeLocalTtsPending: false, ttsStatusMessage: "Probe complete", endpointStatusMessage: "Endpoint ready" } } });
+      verify(!document.querySelector("#probe-local-tts").disabled
+        && !document.querySelector("#tts-probe-status").hidden
+        && !document.querySelector("#api-endpoint-status").hidden,
+        "Inline connection status banners did not render or recover");
       const ttsPreset = document.querySelector("#tts-provider-preset");
       ttsPreset.value = "siliconflow";
       ttsPreset.dispatchEvent(new Event("change", { bubbles: true }));

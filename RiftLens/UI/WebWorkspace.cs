@@ -46,6 +46,9 @@ internal sealed class WebWorkspace : UserControl
     public bool PrimaryActionPending { get; set; }
     public bool ApiKeySavePending { get; set; }
     public string ApiKeySaveError { get; set; } = string.Empty;
+    public bool ProbeLocalTtsPending { get; set; }
+    public string EndpointStatusMessage { get; set; } = string.Empty;
+    public string TtsStatusMessage { get; set; } = string.Empty;
     public bool SpeechAvailable { get; set; } = true;
     public string StatusMessage { get; set; } = "正在读取配置…";
     public string RegionSummary { get; set; } = "尚未框选需要识别的文字区域";
@@ -462,6 +465,9 @@ internal sealed class WebWorkspace : UserControl
                 primaryActionPending = PrimaryActionPending,
                 apiKeySavePending = ApiKeySavePending,
                 apiKeySaveError = ApiKeySaveError,
+                probeLocalTtsPending = ProbeLocalTtsPending,
+                endpointStatusMessage = EndpointStatusMessage,
+                ttsStatusMessage = TtsStatusMessage,
                 speechAvailable = SpeechAvailable,
                 statusMessage = StatusMessage,
                 regionSummary = RegionSummary,

@@ -7,7 +7,7 @@
   const english = {
     "跳到主要内容":"Skip to main content","产品特点":"Product features","“看直播、玩韩服，看不懂玩家发言？”":"“Watching streams or playing on KR, but can’t understand player chat?”",
     "纯视觉":"Screen only","零风险":"Zero risk","轻量化":"Lightweight","不干扰":"Low disruption","可文字":"On-screen text","可播报":"Voice output",
-    "三步开启":"Get started in three steps","连接翻译服务":"Connect translation service","输入自己的 API Key，连接用户选择的翻译服务。":"Enter your own API key to connect the translation service you choose.","API Key 只保存在 Windows 凭据管理器":"The API key stays in Windows Credential Manager only",
+    "三步开启":"Get started in three steps","开箱即用 / 可选 API":"Zero-key local / Optional API","默认本机免 Key 即可翻译与离线播报；高级用户也可接入 DeepSeek、硅基流动或智谱 API。":"Works offline out of the box with no key; advanced users can also plug in DeepSeek, SiliconFlow, or Zhipu.","连接翻译服务":"Connect translation service","输入自己的 API Key，连接用户选择的翻译服务。":"Enter your own API key to connect the translation service you choose.","API Key 只保存在 Windows 凭据管理器":"The API key stays in Windows Credential Manager only",
     "框选识别区域":"Select recognition region","只圈住聊天内容，减少动态背景对 OCR 的影响。":"Select only chat content to reduce OCR interference from animated backgrounds.","开始使用后，在游戏画面上完成框选":"Select the region on the game screen after setup",
     "框选翻译显示区域":"Select translation display region","决定译文出现的位置，字幕不会抢走游戏焦点。":"Choose where translations appear without taking focus from the game.","可单独指定译文固定显示的位置":"You can set a dedicated fixed display area",
     "RiftLens 首页":"RiftLens home","窗口控制":"Window controls","最小化窗口":"Minimize window","打开系统设置":"Open system settings","关闭窗口":"Close window","首页快速操作":"Home quick actions","连接、语音与系统信息":"Connection, voice, and system information",
@@ -22,7 +22,7 @@
     "翻译接口（OpenAI 兼容）":"Translation API (OpenAI-compatible)","接口地址":"Base URL","模型名称":"Model","视觉模型":"Vision model","保存端点设置":"Save endpoint","已提交端点设置。":"Endpoint settings submitted.",
     "语音音色与合成接口":"Voice preset & TTS API","内置离线音色":"Offline local voice","康康（本机离线男声 · 推荐）":"Kangkang (offline male · recommended)","瑶瑶（本机离线轻快女声）":"Yaoyao (offline lively female)","慧慧（本机离线清晰女声）":"Huihui (offline clear female)","自动优选（支持 Win11 Natural）":"Auto (prefers Win11 Natural)","紧急提醒前播放轻提示音":"Soft chime before urgent alerts",
     "高拟真语音预设":"Neural TTS preset","选择语音方案一键填充…":"Pick a TTS preset to autofill…","内置本机离线语音（免 Key · 默认）":"Built-in offline voice (zero key)","硅基流动 CosyVoice2（国内直连真人级）":"SiliconFlow CosyVoice2 (studio neural)","本机 Kokoro-FastAPI（127.0.0.1:8880）":"Local Kokoro-FastAPI (127.0.0.1:8880)","本机 CosyVoice（127.0.0.1:9880）":"Local CosyVoice (127.0.0.1:9880)","试听语音":"Preview voice",
-    "自定义语音接口（可选）":"Custom TTS API (optional)","自定义语音地址":"Custom TTS URL","语音地址":"TTS URL","语音模型":"TTS model","语音音色":"TTS voice","检测本机语音":"Detect local TTS","保存语音端点":"Save TTS endpoint","已提交语音端点设置。":"TTS endpoint submitted.","留空使用本机离线语音":"Leave blank for built-in offline voice","局内快捷键（Ctrl+Shift+P/M）":"In-game hotkeys (Ctrl+Shift+P/M)",
+    "自定义语音接口（可选）":"Custom TTS API (optional)","自定义语音地址":"Custom TTS URL","语音地址":"TTS URL","语音模型":"TTS model","语音音色":"TTS voice","检测本机语音":"Detect local TTS","正在检测…":"Probing…","正在播放试听语音…":"Playing voice preview…","正在打开发布页…":"Opening releases page…","保存语音端点":"Save TTS endpoint","已提交语音端点设置。":"TTS endpoint submitted.","留空使用本机离线语音":"Leave blank for built-in offline voice","局内快捷键（Ctrl+Shift+P/M）":"In-game hotkeys (Ctrl+Shift+P/M)",
     "DeepSeek Vision（实验）":"DeepSeek Vision (experimental)","Vision 模式会把用户框选区域截图发送给所配置的视觉模型；不会发送全屏，也不会读取游戏内存。":"Vision sends only the selected crop to your configured vision model. It never sends the full screen or reads game memory.",
     "识别引擎":"Recognition engine","识别模式":"Recognition mode","本地 OCR（默认）":"Local OCR (default)","DeepSeek V4 Vision（实验）":"DeepSeek V4 Vision (experimental)","Vision 模式会把用户框选区域截图发送给 DeepSeek；不会发送全屏，也不会读取游戏内存。":"Vision sends the user-selected crop to DeepSeek. It never sends the full screen or reads game memory.","我同意将框选区域截图发送给 DeepSeek Vision":"I consent to sending the selected crop to DeepSeek Vision","请先确认 Vision 截图发送同意项。":"Confirm Vision screenshot consent first.","屏显与悬浮":"Overlay & display","输出方式":"Output mode","仅屏显":"Overlay only","仅播报":"Speech only","屏显 + 播报":"Overlay + speech","显示位置":"Display position","自动避让":"Automatic","识别区上方":"Above recognition area","识别区下方":"Below recognition area","识别区左侧":"Left of recognition area","识别区右侧":"Right of recognition area","自定义区域":"Custom region","文字透明度":"Text opacity",
     "玩家聊天语音":"Player chat speech","紧急提醒":"Urgent alerts","重点沟通":"Key messages","中性闲聊":"Neutral chat","系统 Ping 与固定通知":"System pings & fixed notices","击杀播报":"Kill feed","地图资源与建筑":"Map objectives & structures","防沉迷提示":"Wellness reminders","对局流程与系统":"Match flow & system","运行偏好":"Runtime preferences","保留情绪，不朗读脏话":"Keep emotion without reading abuse","仅在画面变化时识别":"Recognize only when the image changes","游戏中保持低占用":"Keep resource use low in game","预览悬浮译文":"Preview overlay","恢复默认设置":"Restore defaults",
@@ -52,7 +52,7 @@
   const state = {
     language:"zh-CN", onboardingCompleted:false, interfacePalette:"porcelain", customThemeColor:"#6f7f91",
     regionReady:false, displayRegionReady:false, ocrReady:false, aiReady:false, isRunning:false, isPaused:false,
-    primaryActionPending:false, apiKeySavePending:false, apiKeySaveError:"",
+    primaryActionPending:false, apiKeySavePending:false, apiKeySaveError:"", probeLocalTtsPending:false, endpointStatusMessage:"", ttsStatusMessage:"",
     volume:65, speechRate:1, outputDeviceIndex:-1, outputDevices:[], outputModeIndex:2, autoSpeech:true,
     tacticalSignals:false, killEvents:false, objectiveEvents:false, clientReminders:false, otherSystemEvents:false,
     speakUrgentPlayerChat:true, speakImportantPlayerChat:true, speakNeutralPlayerChat:false,
@@ -260,6 +260,12 @@
     const runtimeStatus=$("#runtime-status"),statusMessage=state.statusMessage||"";
     if(runtimeStatus.textContent!==statusMessage)runtimeStatus.textContent=statusMessage;
     runtimeStatus.hidden=!statusMessage;
+    const apiStatus=$("#api-endpoint-status"),apiMsg=state.endpointStatusMessage||"";
+    if(apiStatus){if(apiStatus.textContent!==apiMsg)apiStatus.textContent=apiMsg;apiStatus.hidden=!apiMsg;}
+    const ttsStatus=$("#tts-probe-status"),ttsMsg=state.ttsStatusMessage||"";
+    if(ttsStatus){if(ttsStatus.textContent!==ttsMsg)ttsStatus.textContent=ttsMsg;ttsStatus.hidden=!ttsMsg;}
+    const probeBtn=$("#probe-local-tts");
+    if(probeBtn){probeBtn.disabled=Boolean(state.probeLocalTtsPending);probeBtn.setAttribute("aria-busy",String(Boolean(state.probeLocalTtsPending)));probeBtn.textContent=tr(state.probeLocalTtsPending?"正在检测…":"检测本机语音");}
     if(sessionStartedAt)$("#session-time").textContent=formatHour(sessionStartedAt);
     renderHistory();
   }
@@ -359,6 +365,12 @@
       if(state.primaryActionPending)return;
       state.primaryActionPending=true;updateDynamicCopy();
     }
+    if(action==="probeLocalTts"){
+      if(state.probeLocalTtsPending)return;
+      state.probeLocalTtsPending=true;updateDynamicCopy();
+    }
+    if(action==="testSpeech")showToast(tr("正在播放试听语音…"));
+    if(action==="checkUpdate")showToast(tr("正在打开发布页…"));
     if(button.closest("#history-menu"))closeHistoryMenu(true);
     post(action);
   }));

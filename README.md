@@ -5,11 +5,19 @@
 <div align="center">
   <a href="README.md">简体中文</a> · <a href="README.en.md">English</a>
   <br><br>
-  <img alt="Platform Windows" src="https://img.shields.io/badge/Windows-10%2F11-082942?style=flat-square">
-  <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10.0-7b72ff?style=flat-square">
+  <img alt="Platform Windows" src="https://img.shields.io/badge/Windows-10%2F11_x64-082942?style=flat-square">
+  <img alt=".NET 10 LTS" src="https://img.shields.io/badge/.NET-10.0_LTS-7b72ff?style=flat-square">
+  <img alt="Zero-Key Local" src="https://img.shields.io/badge/Default-Zero--Key_Local-08b982?style=flat-square">
+  <img alt="Offline OneCore Voice" src="https://img.shields.io/badge/Voice-Offline_OneCore_+_CosyVoice2-0ea5e9?style=flat-square">
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-08b982?style=flat-square">
   <img alt="Version 2.6.0" src="https://img.shields.io/badge/Version-2.6.0-7b72ff?style=flat-square">
-  <img alt="Status MVP" src="https://img.shields.io/badge/Status-MVP-f0a24b?style=flat-square">
+  <br><br>
+  <a href="#riftlens-26--what-changed--本次更新">版本亮点</a> ·
+  <a href="#modes--performance--双模式与实测表现">双模式对比</a> ·
+  <a href="#how-data-flows--数据如何流动">数据与隐私</a> ·
+  <a href="#quick-start--快速开始">快速开始</a> ·
+  <a href="#architecture--架构">架构与自检</a> ·
+  <a href="#game-compatibility--disclaimer--游戏兼容性与免责声明">免责声明</a>
 </div>
 
 > [!IMPORTANT]
@@ -30,6 +38,16 @@
 > 2.6 builds on the 2.4/2.5 (.NET 10 LTS, 2× faster local OCR, window-targeted 24bpp capture, global hotkeys, LRU caches, dual-mode zero-key architecture) local-first privacy foundation under the MIT License. Vision mode remains opt-in and off by default.
 >
 > 2.6 延续 2.4/2.5（.NET 10 LTS、本地 OCR 提速 2 倍以上、窗口定向采集、局内快捷键、双 LRU 缓存、免 Key 双模式）的本地优先隐私边界，基于 MIT 协议开源。Vision 模式默认关闭，仅在用户主动选择并同意后启用。
+
+## Modes & Performance · 双模式与实测表现
+
+| Capability · 能力 | Built-in Local（默认免 Key 开箱模式） | Custom API / Neural TTS（高级自定义模式） |
+| :--- | :--- | :--- |
+| **OCR 识别** | 内置 PP-OCRv5 Mobile ONNX（纯本地，热态 **12–22 ms**） | 可选 Vision 模式（默认官方 `deepseek-flash`，需明确同意） |
+| **翻译引擎** | **110+ 韩服 LOL 战术短语 + 173 官方英雄 + 术语词典**（<1 ms）→ 自动探测本机 Ollama → MyMemory 公开回退 | 一键填充国内直连预设：**DeepSeek (`deepseek-flash`)**、**硅基流动**（免费文本）、**智谱 (`glm-4-flash` 免费)**、**阿里云百炼**、**本机 Ollama** |
+| **语音播报** | **Windows OneCore 本机离线引擎**（康康/瑶瑶/慧慧/Win11 Natural，**46–127 ms** 无损 WAV，0 联网、永不 403）+ SSML 停顿 + 紧急轻提示音 | 一键接入 **硅基流动 `CosyVoice2-0.5B`**（国内直连真人级）或 **本机 `Kokoro-FastAPI` / `CosyVoice`**，远程异常自动平滑回退本机语音 |
+| **体积与依赖** | 便携版解压 **63.6 MB**（压缩包 **38.8 MB**），无后台服务端、无遥测 | 同一份程序直接切换，API Key 仅存于 Windows 凭据管理器 |
+| **自动化验证** | **63 项 C# 回归自检**（含真实离线 WAV 合成 & 挑战集 OCR/HUD 零泄漏门禁）+ **中英双语 WebUI 交互测试** | 全部 OpenAI 兼容端点、语气指令 400 自动降级与本机探测均有单元测试覆盖 |
 
 ## At a Glance · 一眼看懂
 
@@ -80,8 +98,8 @@ RiftLens 是一款面向 **LOL 韩服游戏聊天、英雄选择聊天和直播�
 | Data · 数据 | Where it goes · 去向 | Persisted? · 是否持久化 |
 | --- | --- | --- |
 | **Screenshots of the selected region**<br>框选区域截图 | Local OCR mode keeps crops in memory for change detection and PaddleOCR/ONNX Runtime. After explicit DeepSeek Vision consent, a local large-obstruction preflight runs first; HUD-only frames stay local; accepted player-chat crops are sent as JPEG at native size. Real-evaluation capture can separately write crops to a chosen local folder.<br>本地 OCR 模式只在内存中处理；明确同意 DeepSeek Vision 后，程序先在本机检查大面积遮挡，纯 HUD 帧留在本地，通过门控的玩家聊天裁剪图才按原始尺寸以 JPEG 发送做原样转写。真实评估记录可另外写入用户选择的本机文件夹。 | No storage by default; network transfer only after Vision consent and local preflight; local files only after explicit recording · 默认不保存；Vision 同意且本地门控通过后才联网发送；主动记录后才写本地文件 |
-| **New OCR text, speaker labels, hero hits & summary preferences**<br>OCR 后的新文字、发言人标签、英雄命中与摘要偏好 | Your configured OpenAI-compatible translation endpoint.<br>用户配置的 OpenAI-compatible 翻译接口。 | Governed by that service's policy.<br>由该服务的政策决定。 |
-| **AI-generated spoken narration text**<br>AI 生成的播报文字 | Microsoft Edge online speech service (when online neural voice is enabled).<br>启用在线神经语音时发送给 Microsoft Edge 在线语音服务。 | RiftLens does not save it.<br>RiftLens 不保存。 |
+| **New OCR text, speaker labels, hero hits & summary preferences**<br>OCR 后的新文字、发言人标签、英雄命中与摘要偏好 | Default **Built-in Local** mode resolves 110+ LoL phrases, champions, and glossary locally, probes localhost Ollama (`127.0.0.1:11434`), and uses MyMemory only for unresolved free-form lines. **Custom API** mode sends text to your configured endpoint.<br>默认**本地免 Key 模式**优先在本机完成 110+ 战术短语/词典与本机 Ollama 翻译，仅未覆盖的自由长句走 MyMemory 回退；**自定义 API 模式**发送至用户配置的国内直连/OpenAI 兼容接口。 | RiftLens does not persist sent payloads; external providers follow their own policy.<br>RiftLens 不留存外部请求；第三方接口遵循各自政策。 |
+| **Spoken narration text**<br>播报文字 | **Synthesized 100% offline via Windows OneCore (`Windows.Media.SpeechSynthesis`) by default** — zero network requests. Only sent externally if you explicitly configure a cloud TTS endpoint (localhost Kokoro/CosyVoice stays local).<br>**默认 100% 在本机通过 Windows 官方 OneCore 接口离线合成**，不发往任何外部服务器；仅用户主动配置云端自定义 TTS（如硅基流动 CosyVoice2）时才联网发送（本机 Kokoro/CosyVoice 仍完全本地）。 | In-memory LRU cache only; cleared on exit.<br>仅驻留当前进程内存，退出即清。 |
 | **API Key**<br>API Key | Windows Credential Manager, target name `RiftLens/TranslationApi`.<br>Windows 凭据管理器，目标名 `RiftLens/TranslationApi`。 | Yes, protected by the current Windows user.<br>是，由当前 Windows 用户保护。 |
 | **Other settings & region coordinates**<br>其他设置和区域坐标 | `%LOCALAPPDATA%\RiftLens\settings.json` — excludes the API Key.<br>`%LOCALAPPDATA%\RiftLens\settings.json`，不含 API Key。 | Yes · 是 |
 | **Translation history**<br>翻译历史 | In memory and on screen by default. If the user enables local saving, JSONL is written under the current user's RiftLens local-data directory.<br>默认仅在内存与界面中；用户主动开启本地保存后，JSONL 会写入当前用户的 RiftLens 本地数据目录。 | No by default; yes only after explicit opt-in.<br>默认否；仅主动开启后保存。 |
@@ -126,13 +144,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./run.ps1
 5. **Check the translation-history card** to compare "OCR Raw" against the translation, and verify your HUD scale, chat font size and capture region are appropriate.<br>在主页翻译记录卡片中对照“OCR 识别原文”和译文，检查 HUD 缩放、聊天字号与框选范围是否合适。
 
 > [!NOTE]
-> **RiftLens uses a BYOK (Bring Your Own Key) model.** The project does not provide, share, or pre-configure API keys from DeepSeek, OpenAI, or any other service. DeepSeek is only the default example — both the compatible endpoint and model are replaceable.
+> **Zero-key local by default; BYOK for Custom API.** RiftLens works out of the box with no API key required. When you opt into Custom API mode, the project never provides, shares, or pre-configures anyone's API key — your key is stored exclusively in Windows Credential Manager.
 >
-> RiftLens 采用 BYOK（Bring Your Own Key）。项目不会提供、共享或预置 DeepSeek/OpenAI 等服务的 Key。DeepSeek 只是默认配置，兼容端点和模型均可更换。
+> **默认本地免 Key 开箱即用；自定义 API 模式采用 BYOK。** 本项目不捆绑、不预置也不共享任何第三方 API Key；高级用户自行填写的密钥仅保存在本机 Windows 凭据管理器中。
 
 ## Interface · 界面
 
-The 2.3 workspace keeps the 2.2 single-page layout: API connection, voice controls, system information, and translation history stay visible together. Recognition mode and Vision consent live in settings. In-game translation and floating controls remain lightweight native windows.<br>2.3 沿用 2.2 单页布局：API 连接、语音、系统信息和翻译记录仍在同一工作区。识别模式与 Vision 同意在设置中；局内译文与悬浮控制仍使用原生轻量窗口。
+The 2.6 workspace keeps the clean porcelain single-page layout: translation status, voice controls (including one-click **Preview voice**), system info, and live translation history stay visible together. Translation mode, mainland-China provider presets, offline OneCore voices, local TTS probing, and Vision consent live neatly inside the settings drawer. In-game overlay and floating controls remain lightweight native windows.<br>2.6 延续清爽的瓷白单页工作区：连接状态、语音控制（含一键 **试听语音**）、系统信息与实时翻译记录同屏可见；翻译模式、国内直连服务商一键预设、离线 OneCore 音色、本机语音探测与 Vision 同意项收纳在「更多设置」抽屉中，局内译文与悬浮控制保持原生轻量窗口。
 
 ## Architecture · 架构
 
@@ -194,8 +212,8 @@ Publish output goes only into the Git-ignored `artifacts/` directory. CI builds 
 - **OCR accuracy** is still affected by chat font size, HUD scaling, dynamic backgrounds, font outlines, compressed video quality, and capture region boundaries; no specific accuracy rate is promised yet.<br>OCR 精度仍受聊天字号、HUD 缩放、动态背景、字体描边、压缩画质和框选范围影响；尚未承诺特定准确率。
 - **The classifier** prioritises avoiding misreporting system notifications as player chat, but new client versions or custom localisation text may still produce unknown formats.<br>分类器优先减少"把系统通知当玩家发言"的误播，但新版本客户端或特殊汉化文本仍可能出现未知格式。
 - **Capture regions** follow the League client as window-relative ratios when the client can be identified; absolute-screen fallback regions may still need re-selection after display or resolution changes.<br>能够识别到 LOL 客户端时，框选区域按窗口比例跟随；使用屏幕绝对坐标兜底时，切换显示器或分辨率后仍可能需要重新框选。
-- **Online AI and neural speech** both depend on your network environment and third-party service availability.<br>在线 AI 与神经语音都依赖用户所在网络环境和第三方服务可用性。
-- **This remains a personal early MVP.** The 2.3 package passes the included automated checks, but users should still scan downloads with current antivirus software and expect edge cases in real matches.<br>这仍是个人维护的早期 MVP。2.3 发布包已通过项目内自动化检查，但用户仍应使用最新杀毒软件扫描下载内容，并预期真实对局中仍有边界情况。
+- **Optional cloud AI & cloud TTS** depend on your network environment and the provider you configure; default local OCR, local phrase translation, and Windows OneCore speech work completely offline.<br>可选的云端翻译与云端神经语音依赖网络和所选服务商可用性；默认的本地 OCR、高频短语翻译与 Windows OneCore 语音均可完全离线工作。
+- **This remains a personal open-source project.** The 2.6 release passes all **63 automated C# self-tests** and bilingual WebUI click checks, but users should still scan downloads with current antivirus software and expect edge cases in real matches.<br>这仍是个人维护的开源项目。2.6 已通过全部 **63 项自动化 C# 自检** 与双语 WebUI 交互测试，但用户仍应使用常规安全软件查验下载包，并预期真实对局中可能存在边界情况。
 
 ## Game Compatibility & Disclaimer · 游戏兼容性与免责声明
 
@@ -215,9 +233,9 @@ League of Legends、英雄名称、Data Dragon 数据及相关视觉与文字资
 
 RiftLens 自有源代码以 [MIT License](LICENSE) 开源，Copyright © 2026 Nixz。第三方组件及数据不因本项目 MIT 许可而改变原许可证，包括 PaddleOCR 模型、Microsoft ONNX Runtime、Tesseract、tessdata_fast、Tesseract .NET wrapper、Leptonica、NAudio、Microsoft WebView2 与 Riot Data Dragon。详情见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-When online speech is provided by Microsoft services, it is additionally subject to Microsoft's terms of service and availability constraints; this project does not own or resell the corresponding voices.
+Built-in offline speech uses the standard Windows `Windows.Media.SpeechSynthesis` API installed on your PC; any third-party cloud TTS endpoint you configure remains subject to that provider's terms of service.
 
-在线语音由 Microsoft 服务提供时，还受 Microsoft 的服务条款与可用性约束；本项目不拥有或转售对应音色。
+内置离线语音调用用户本机已安装的 Windows 官方 `Windows.Media.SpeechSynthesis` 接口；用户自行配置的第三方云端 TTS 服务仍受对应服务商条款约束。
 
 ## Contributing & Security · 参与与安全
 
