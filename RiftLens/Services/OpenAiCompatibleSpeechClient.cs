@@ -14,8 +14,8 @@ namespace RiftLens.Services;
 /// </summary>
 public sealed class OpenAiCompatibleSpeechClient : ISpeechSynthesizer, IDisposable
 {
-    public const string DefaultModel = "gpt-4o-mini-tts";
-    public const string DefaultChineseVoice = "alloy";
+    public const string DefaultModel = "FunAudioLLM/CosyVoice2-0.5B";
+    public const string DefaultChineseVoice = "FunAudioLLM/CosyVoice2-0.5B:alex";
     public const string DefaultEnglishVoice = "alloy";
 
     private readonly HttpClient _httpClient;

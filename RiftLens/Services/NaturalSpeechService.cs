@@ -22,12 +22,13 @@ public sealed class NaturalSpeechService : IDisposable
         AudioCacheMaxBytes,
         static bytes => bytes.Length);
     private ISpeechSynthesizer _neuralClient;
+    private readonly WindowsOneCoreSpeechClient _localOneCoreFallback = new();
     private WaveOutEvent? _currentPlayer;
     private CancellationTokenSource? _currentSynthesis;
     private int _purgeRequested;
     private int _configuredVolume = 65;
     private int _outputDeviceNumber = -1;
-    private string _voicePreset = EdgeNeuralSpeechClient.DefaultChineseVoice;
+    private string _voicePreset = WindowsOneCoreSpeechClient.DefaultChinesePreset;
     private int _urgentAudioCueEnabled = 1;
     private string? _lastSpokenSpeaker;
     private DateTimeOffset _lastSpokenAtUtc = DateTimeOffset.MinValue;
@@ -71,7 +72,7 @@ public sealed class NaturalSpeechService : IDisposable
     public void SetVoicePreset(string? preset)
     {
         var next = string.IsNullOrWhiteSpace(preset)
-            ? EdgeNeuralSpeechClient.DefaultChineseVoice
+            ? WindowsOneCoreSpeechClient.DefaultChinesePreset
             : preset.Trim();
         if (!string.Equals(Volatile.Read(ref _voicePreset), next, StringComparison.OrdinalIgnoreCase))
         {
@@ -87,7 +88,7 @@ public sealed class NaturalSpeechService : IDisposable
 
     public void ConfigureSynthesizer(ISpeechSynthesizer? synthesizer)
     {
-        var next = synthesizer ?? new EdgeNeuralSpeechClient();
+        var next = synthesizer ?? _localOneCoreFallback;
         ISpeechSynthesizer? previous;
         lock (_activeGate)
         {
@@ -97,7 +98,9 @@ public sealed class NaturalSpeechService : IDisposable
             _neuralReported = false;
         }
         _audioCache.Clear();
-        if (!ReferenceEquals(previous, next) && previous is IDisposable disposable)
+        if (!ReferenceEquals(previous, next)
+            && !ReferenceEquals(previous, _localOneCoreFallback)
+            && previous is IDisposable disposable)
         {
             disposable.Dispose();
         }
@@ -105,7 +108,7 @@ public sealed class NaturalSpeechService : IDisposable
 
     public NaturalSpeechService(ISpeechSynthesizer? synthesizer = null)
     {
-        _neuralClient = synthesizer ?? new EdgeNeuralSpeechClient();
+        _neuralClient = synthesizer ?? _localOneCoreFallback;
         _worker = new Thread(Work)
         {
             IsBackground = true,
@@ -185,6 +188,21 @@ public sealed class NaturalSpeechService : IDisposable
                 // Shutdown completed adding concurrently.
             }
         }
+    }
+
+    public void EnqueuePreview(string text, int volume, int rate, AppLanguage language)
+    {
+        _lastSpokenSpeaker = null;
+        _lastSpokenAtUtc = DateTimeOffset.MinValue;
+        Enqueue(
+            text,
+            volume,
+            rate,
+            expiresAfterMs: 8000,
+            preferNeural: true,
+            isTactical: false,
+            language: language,
+            priority: 3);
     }
 
     public void SetVolume(int volume)
@@ -371,18 +389,17 @@ public sealed class NaturalSpeechService : IDisposable
                 : naturalized.SpokenText;
             var cacheKey = new AudioCacheKey(spokenText, ratePercent, item.Language, item.Priority, voicePreset);
             var fromCache = _audioCache.TryGet(cacheKey, out var audio);
+            var usedLocalFallback = false;
             if (!fromCache)
             {
-                if (DateTimeOffset.UtcNow < _onlineDisabledUntil)
-                {
-                    return false;
-                }
                 ISpeechSynthesizer client;
                 lock (_activeGate)
                 {
                     client = _neuralClient;
                     _currentSynthesis = timeout;
                 }
+                var isCustomRemote = !ReferenceEquals(client, _localOneCoreFallback)
+                    && client is not WindowsOneCoreSpeechClient;
                 var synthesisRequest = new SpeechSynthesisRequest(
                     spokenText,
                     ratePercent,
@@ -390,10 +407,37 @@ public sealed class NaturalSpeechService : IDisposable
                     item.Priority,
                     voicePreset,
                     naturalized.StyleInstruction);
-                audio = client
-                    .SynthesizeAsync(synthesisRequest, timeout.Token)
-                    .GetAwaiter()
-                    .GetResult();
+
+                if (isCustomRemote && DateTimeOffset.UtcNow < _onlineDisabledUntil)
+                {
+                    audio = _localOneCoreFallback
+                        .SynthesizeAsync(synthesisRequest, timeout.Token)
+                        .GetAwaiter()
+                        .GetResult();
+                    usedLocalFallback = true;
+                }
+                else
+                {
+                    try
+                    {
+                        audio = client
+                            .SynthesizeAsync(synthesisRequest, timeout.Token)
+                            .GetAwaiter()
+                            .GetResult();
+                    }
+                    catch (Exception) when (isCustomRemote && !timeout.IsCancellationRequested)
+                    {
+                        _onlineDisabledUntil = DateTimeOffset.UtcNow.AddSeconds(20);
+                        ReportFallbackOnce(item.Language == AppLanguage.English
+                            ? "Custom TTS is temporarily unavailable; switched seamlessly to Windows local voice."
+                            : "自定义语音接口暂时不可用，已自动平滑切换为本机离线语音，20 秒后重试。");
+                        audio = _localOneCoreFallback
+                            .SynthesizeAsync(synthesisRequest, timeout.Token)
+                            .GetAwaiter()
+                            .GetResult();
+                        usedLocalFallback = true;
+                    }
+                }
                 lock (_activeGate)
                 {
                     _currentSynthesis = null;
@@ -412,8 +456,8 @@ public sealed class NaturalSpeechService : IDisposable
             {
                 _neuralReported = true;
                 StatusChanged?.Invoke(item.Language == AppLanguage.English
-                    ? "Neural voice connected."
-                    : "神经语音已就绪。");
+                    ? "Local speech engine ready."
+                    : "语音播报已就绪。");
             }
 
             if (item.Priority >= 3 && !item.IsTactical && Volatile.Read(ref _urgentAudioCueEnabled) == 1)
@@ -423,12 +467,15 @@ public sealed class NaturalSpeechService : IDisposable
                     Volatile.Read(ref _configuredVolume));
             }
 
-            PlayMp3(audio, item);
-            if (!fromCache && audio.Length > 0 && spokenText.Length <= 80)
+            PlayAudio(audio, item);
+            if (!fromCache && !usedLocalFallback && audio.Length > 0 && spokenText.Length <= 80)
             {
                 _audioCache.Set(cacheKey, audio);
             }
-            _fallbackReported = false;
+            if (!usedLocalFallback)
+            {
+                _fallbackReported = false;
+            }
             return true;
         }
         catch (OperationCanceledException) when (Volatile.Read(ref _purgeRequested) == 1
@@ -442,8 +489,8 @@ public sealed class NaturalSpeechService : IDisposable
                 ? DateTimeOffset.UtcNow.AddSeconds(20)
                 : DateTimeOffset.UtcNow.AddMinutes(3);
             ReportFallbackOnce(item.Language == AppLanguage.English
-                ? "Jenny is unavailable. Switched quietly to a local English voice."
-                : "晓晓暂时不可用，本条播报已跳过；不会切换其他音色，将在 20 秒后重试。");
+                ? "Primary voice is unavailable; falling back to installed voice."
+                : "当前语音引擎暂时不可用，将在 20 秒后自动重试。");
             return false;
         }
         finally
@@ -455,10 +502,12 @@ public sealed class NaturalSpeechService : IDisposable
         }
     }
 
-    private void PlayMp3(byte[] audio, SpeechItem item)
+    private void PlayAudio(byte[] audio, SpeechItem item)
     {
         using var stream = new MemoryStream(audio, writable: false);
-        using var reader = new Mp3FileReader(stream);
+        using WaveStream reader = IsWavHeader(audio)
+            ? new WaveFileReader(stream)
+            : new Mp3FileReader(stream);
         using var completed = new ManualResetEventSlim(false);
         Exception? playbackError = null;
         var requestedDevice = Volatile.Read(ref _outputDeviceNumber);
@@ -498,6 +547,17 @@ public sealed class NaturalSpeechService : IDisposable
             throw playbackError;
         }
     }
+
+    public static bool IsWavHeader(byte[] audio) =>
+        audio.Length >= 12
+        && audio[0] == (byte)'R'
+        && audio[1] == (byte)'I'
+        && audio[2] == (byte)'F'
+        && audio[3] == (byte)'F'
+        && audio[8] == (byte)'W'
+        && audio[9] == (byte)'A'
+        && audio[10] == (byte)'V'
+        && audio[11] == (byte)'E';
 
     private void ReportFallbackOnce(string message)
     {
