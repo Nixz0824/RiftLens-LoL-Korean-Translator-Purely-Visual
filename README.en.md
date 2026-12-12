@@ -8,28 +8,26 @@
   <img alt="Platform Windows" src="https://img.shields.io/badge/Windows-10%2F11-082942?style=flat-square">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10.0-7b72ff?style=flat-square">
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-08b982?style=flat-square">
-  <img alt="Version 2.3.0" src="https://img.shields.io/badge/Version-2.3.0-7b72ff?style=flat-square">
+  <img alt="Version 2.4.0" src="https://img.shields.io/badge/Version-2.4.0-7b72ff?style=flat-square">
   <img alt="Status MVP" src="https://img.shields.io/badge/Status-MVP-f0a24b?style=flat-square">
 </div>
 
 > [!IMPORTANT]
 > RiftLens is a working personal MVP, not an official Riot Games product. Read the [compatibility disclaimer](#game-compatibility-and-disclaimer) before use; a low-impact design is not a zero-risk promise.
 
-## RiftLens 2.3
+## RiftLens 2.4
 
-[Download RiftLens 2.3 for Windows x64](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.3.0)
+[Download RiftLens 2.4 for Windows x64](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.4.0)
 
-- **Opt-in DeepSeek V4 Vision (experimental).** Local PP-OCRv5 stays the default. After you switch recognition mode and consent, only the selected crop is sent for literal transcription; HUD/Ping lines stay local and in-flight Vision keeps the latest frame.
-- **Less invented speech.** Flash OCR near-misses, control-ward purchases, and dragon respawn timers are classified as HUD instead of being guessed into unknown champion names, surrenders, or item names.
-- **Flash-timer slang.** Typed calls such as `1213mid`, `933 sup`, and `mid f on` are read locally as “that lane used or still has Flash.”
-- **Enemy item-bar clicks.** `PlayerA: PlayerB-item` is spoken as “A said B bought [official item],” using Data Dragon names even when OCR drops the dash.
-- **Official Traditional Chinese names.** Data Dragon `zh_TW` champion, ability, item, and rune names share the same IDs as Korean, Simplified Chinese, and English.
-- **Safer Vision uploads.** A local obstruction check runs first; accepted crops are JPEG at native size, not an upscaled PNG. The full screen is never sent.
-- **One running instance.** A second launch focuses the existing window instead of adding another tray icon.
-- **The 2.2 light workspace is unchanged.** Welcome, palettes, optional local history, and close-to-tray behave as in 2.2; the welcome/guide screens now advance on their own.
+- **Upgraded to .NET 10 LTS & 2× faster local OCR.** Warm OCR P50 drops by **57–59%** (`29–54 ms → 12–22 ms`), cold OCR P50 drops by **41–48%** (`122–288 ms → 72–157 ms`), and preflight detectors (`ImageChangeDetector` / `VisionUploadGuard`) run **4–11× faster** with **99%+** fewer heap allocations (see [docs/PERFORMANCE-2026-12-12.md](docs/PERFORMANCE-2026-12-12.md)).
+- **Configurable OpenAI-compatible Vision & TTS endpoints.** Configure your own OpenAI-compatible translation URL/model, Vision OCR model (no longer hardcoded to `deepseek-v4-flash-vision-exp`), and optional `/audio/speech` TTS server (works with OpenAI TTS or local `sherpa-onnx` / `Kokoro-FastAPI`), plus live audio output device selection.
+- **Short-line translation & TTS audio LRU caching + Edge clock-skew recovery.** Recurring short LoL callouts reuse in-memory translations (re-binding the current speaker) and cached audio clips; Edge Neural TTS automatically recovers from HTTP 403 clock-skew errors.
+- **Window-targeted 24bpp capture & in-game global hotkeys.** Anchored captures prefer DWM-composed window capture (`PrintWindow` with blank-frame fallback) so overlapping windows do not spoil OCR; toggle pause (`Ctrl+Shift+P`) or mute (`Ctrl+Shift+M`) without leaving the game.
+- **User custom slang glossary (`custom_glossary.json`).** Drop optional entries into `%LOCALAPPDATA%\RiftLens\custom_glossary.json` to extend official Data Dragon terminology with custom KR slang.
+- **Hangul segmentation fix & challenge-set accuracy gate.** Fixed thin horizontal Hangul stroke splitting on taller fonts and expanded automated checks to **56 tests** including textured-HUD CER and 0% HUD-leak verification.
 
 > [!NOTE]
-> 2.3 is still a personal, vibe-coded early MVP. Vision is experimental and off by default. Local OCR, client wording, and unusual HUD layouts still need community testing; this snapshot was published after automated checks, not as a finished accuracy guarantee.
+> 2.4 builds on the 2.3 local-first privacy architecture and remains a personal open-source project under the MIT License. Vision mode is still opt-in and off by default.
 
 ## What it is
 
@@ -90,9 +88,9 @@ See [PRIVACY.md](PRIVACY.md) for the complete bilingual privacy notes. Text sent
 - The smaller build requires .NET 10 Desktop Runtime; the self-contained build does not.
 - Borderless windowed mode is recommended. Third-party overlays are not guaranteed in exclusive fullscreen.
 
-### Download 2.3
+### Download 2.4
 
-Open the [v2.3.0 release page](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.3.0), download `RiftLens-2.3.0-win-x64.zip`, extract the complete folder, and run `RiftLens.exe`. Keep the packaged `WebUI` folder beside the executable.
+Open the [v2.4.0 release page](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.4.0), download `RiftLens-2.4.0-win-x64.zip`, extract the complete folder, and run `RiftLens.exe`. Keep the packaged `WebUI` folder beside the executable.
 
 ### Run from source
 

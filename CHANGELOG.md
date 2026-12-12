@@ -2,16 +2,29 @@
 
 All notable user-facing changes will be documented here. The project follows a lightweight form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and has not yet promised semantic-version compatibility.
 
-## [Unreleased]
+## [2.4.0] - 2026-12-12
 
 ### Added
 
-- Added an OpenAI-compatible API Base URL and Model editor directly in WebUI settings, plus a live Windows audio output device selector powered by NAudio.
-- Unified and refined the light WebUI workspace (`WebUI/`) with consistent surface hierarchy, hairline borders, compact titlebar layout, and accurate MIT License copy.
 - Upgraded all .NET projects and CI workflows from .NET 8 (EOL 2026-11-10) to **.NET 10 LTS** (`net10.0-windows`).
+- Added an OpenAI-compatible API Base URL, translation model, and configurable Vision model editor directly in WebUI settings (unlocking custom OpenAI-compatible VLM endpoints without hardcoding `deepseek-v4-flash-vision-exp`), plus a live Windows audio output device selector powered by NAudio.
+- Added an OpenAI-compatible TTS client (`OpenAiCompatibleSpeechClient`, `POST /audio/speech`) with WebUI endpoint/model/voice settings, allowing players to connect OpenAI TTS or local self-hosted neural servers (such as `sherpa-onnx` or `Kokoro-FastAPI`).
+- Added optional in-game Win32 global hotkeys (`GlobalHotkeyManager`: `Ctrl+Shift+P` pause/resume, `Ctrl+Shift+M` mute/unmute speech) with a toggle in WebUI runtime preferences (`SettingsSchema` v12).
+- Added user-extensible local slang dictionary support via `%LOCALAPPDATA%\RiftLens\custom_glossary.json` (`GameTermGlossary.ReloadCustomGlossary`), merged above official Data Dragon terms while preserving longest-match-first safety.
+- Added `--benchmark-all` (cold OCR, scrolling OCR, preflight detectors, and recurring translation workload) and `--eval-accuracy` (textured game-HUD challenge-set CER, classification accuracy, and 0% HUD-leak regression gate).
+- Unified and refined the light WebUI workspace (`WebUI/`) with consistent surface hierarchy, hairline borders, compact titlebar layout, and accurate MIT License copy.
+
+### Changed
+
+- Upgraded `ScreenCaptureService` to capture directly in `Format24bppRgb` and prefer DWM-composed window-targeted capture (`PrintWindow` with `PW_CLIENTONLY | PW_RENDERFULLCONTENT`) when anchored to a game window, with automatic blank-frame detection and fallback to desktop capture.
+- Hardened `EdgeNeuralSpeechClient` with automatic HTTP 403 `Date`-header clock-skew correction, one transient handshake retry, and `ArrayPool` / `ValueWebSocketReceiveResult` receive buffers.
+- Extracted guarded hybrid Vision + local OCR execution out of `CaptureCoordinator` into `VisionHybridExecutor`.
+- Upgraded `webui-interaction-test.js` to fall back cleanly between Edge and Chrome using isolated temporary profiles.
 
 ### Fixed
 
+- Fixed Hangul character splitting in `PaddleOcrEngine.SegmentWords` on larger font heights (`>= 44 px`), where thin horizontal strokes (such as `ㄴ` in `나`) could fall below the old 8%-height column threshold (`Floor(height * 0.06)` now keeps glyphs intact).
+- Fixed a WebUI settings bug where enabling Vision mode overwrote the text-translation model input with the Vision model name.
 - Fixed "Recognize only when image changes" (`ChangeOnly = false`): `ImageChangeDetector` now honors `ChangeThreshold <= 0` instead of clamping it back to `0.005`.
 - Fixed Vision mode double-deduplication: local OCR previews new lines without mutating `MessageDeduplicator` until the authoritative Vision pass (or local fallback) commits.
 - Hardened `NaturalSpeechService` so transient audio device or COM/SAPI exceptions are caught per utterance instead of terminating the background speech worker thread; synchronized queue mutation and disposal.
@@ -34,24 +47,24 @@ All notable user-facing changes will be documented here. The project follows a l
 - Settings saves use serialized snapshots, a single write gate, and unique temporary files. Corrupt settings are backed up and reported instead of silently discarded.
 - Local callouts and AI translations retain their own original lines and evaluation IDs when splitting a mixed player turn.
 
-### Development
-
-- Added nine delivery regression groups covering deadlines, wall-clock changes, cancellation recovery, continuous aggregation, line-ID validation and TTS expiry. See `docs/MESSAGE-DELIVERY-2026-11-09.md` for the provisional timing policy and offline validation scope.
-- Added regressions for timeout recovery, pause/resume, mixed-turn source alignment, Vision fallback, and concurrent settings saves.
-- Main-window capture now uses the actual WebView2 renderer with isolated settings and browser data, exports layout/font evidence, and verifies closing with a pending UI-bound worker.
-
 ### Performance
 
+- Cut warm OCR P50 latency by **57–59%** (`29–54 ms → 12–22 ms`) and total CPU time by **22–43%**, and cut cold (uncached) OCR P50 latency by **41–48%** (`122–288 ms → 72–157 ms`) with **48–67%** fewer managed allocations via single-pass frame BGR extraction, 256-entry normalization LUTs, zero-allocation `SegmentWords` histogram & `OcrColorAnalyzer.AnalyzeBgr`, 64-entry line cache, and modest multi-threaded ONNX execution (`2–3` intra-op threads with `session.intra_op.allow_spinning = 0`). See `docs/PERFORMANCE-2026-12-12.md`.
+- Rewrote `ImageChangeDetector` (**4.3× faster**, allocations **-99.4%**) and `VisionUploadGuard` (**11.0× faster**, allocations **-99.3%**) to sample source scanlines directly without per-frame GDI+ bitmaps or heap buffers.
+- Added bounded O(1) LRU caches (`LruCache<TKey, TValue>`) for recurring short single-line translations (128 entries, re-running `LocalSpeechPlanner` for the active speaker; cuts repeated short-phrase API calls by 60% in benchmark) and synthesized TTS audio (64 entries / 6 MB, playable offline even during transient TTS cooldowns).
+- Enabled `SocketsHttpHandler` connection pooling and GZip/Deflate decompression in translation, Vision, and custom TTS HTTP clients, and cached the JPEG encoder codec statically.
 - Reused a single warmed-up `BundledOcrService` instance across listening sessions and OCR tests instead of reloading all three ONNX models (~34 MB) on every start.
-- Added on-demand second-recognizer skipping for high-confidence pure Hangul/ASCII segments, line-level crop-hash caching, and scratch BGR buffer reuse in `PaddleOcrEngine` (warm self-test OCR latency reduced from ~177 ms to ~46 ms).
+- Added on-demand second-recognizer skipping for high-confidence pure Hangul/ASCII segments, line-level crop-hash caching, and scratch BGR buffer reuse in `PaddleOcrEngine`.
 - Cached resolved game window `HWND` in `GameWindowLocator` (with `Win32Exception` protection for elevated processes) so 2–4 Hz polling no longer enumerates all desktop windows and processes on every frame.
 - Cached the rendered layered bitmap in `TranslationOverlayForm` across fade steps instead of re-drawing the full GDI+ surface 16 times per message.
 - Cached OpenAI-compatible 400/422 optional-parameter downgrades in `OpenAiCompatibleTranslationService` and `DeepSeekVisionOcrService`, and normalized `/chat/completions` base URLs.
 - Removed ~2,700 lines of unused legacy WinForms UI (`SpatialWorkspace.cs`, `DesignControls.cs`, detached `MainForm` controls) and ~5.1 MB of doubly-packaged unused reference PNGs (`home-reference.png`, `voice-reference.png`).
-- Korean and Chinese recognizers share one image resize and input tensor per segment. Dense ONNX outputs are read without copying, and detection/input scratch buffers are reused across frames.
-- Hidden windows stop serializing and posting full UI snapshots. Showing the window sends its latest state, including when WebView2 suspension was unavailable.
-- Unchanged history rows are retained during unrelated state updates. Record edits, clearing history, and language changes still refresh the table.
-- Added a repeatable warm OCR benchmark (`--benchmark-ocr output.json 12`) with allocation, latency, garbage collection, full-output checksum, and changing-dimension checks. See `docs/PERFORMANCE-2026-09-05.md` for measured results and limitations.
+- Hidden windows stop serializing and posting full UI snapshots; unchanged history rows are retained during unrelated state updates.
+
+### Development
+
+- Expanded automated self-test suite to **56 checks** covering delivery deadlines, cancellation recovery, short-line translation LRU cache, configurable non-DeepSeek Vision endpoints, OpenAI-compatible TTS client, hot-reloadable `custom_glossary.json`, Win32 global hotkey matching, and a textured game-HUD challenge-set CER/classification/HUD-leak gate.
+- Main-window capture now uses the actual WebView2 renderer with isolated settings and browser data, exports layout/font evidence, and verifies closing with a pending UI-bound worker.
 
 ## [2.3.0] - 2026-08-26
 

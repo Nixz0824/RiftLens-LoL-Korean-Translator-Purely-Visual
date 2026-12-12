@@ -8,7 +8,7 @@
   <img alt="Platform Windows" src="https://img.shields.io/badge/Windows-10%2F11-082942?style=flat-square">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10.0-7b72ff?style=flat-square">
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-08b982?style=flat-square">
-  <img alt="Version 2.3.0" src="https://img.shields.io/badge/Version-2.3.0-7b72ff?style=flat-square">
+  <img alt="Version 2.4.0" src="https://img.shields.io/badge/Version-2.4.0-7b72ff?style=flat-square">
   <img alt="Status MVP" src="https://img.shields.io/badge/Status-MVP-f0a24b?style=flat-square">
 </div>
 
@@ -17,23 +17,21 @@
 >
 > RiftLens 是作者个人以 vibe coding 方式开发的可运行 MVP，并非 Riot Games 官方产品。使用前请阅读[游戏兼容性与免责声明](#游戏兼容性与免责声明)；低侵入设计不等于零风险承诺。
 
-## RiftLens 2.3 · What Changed / 本次更新
+## RiftLens 2.4 · What Changed / 本次更新
 
-[Download RiftLens 2.3 for Windows x64](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.3.0) · [下载 Windows x64 版 RiftLens 2.3](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.3.0)
+[Download RiftLens 2.4 for Windows x64](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.4.0) · [下载 Windows x64 版 RiftLens 2.4](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.4.0)
 
-- **Opt-in DeepSeek V4 Vision (experimental). · 可选 DeepSeek V4 Vision（实验）。** Local PP-OCRv5 stays the default. After you switch recognition mode and consent, only the selected crop is sent for literal transcription; HUD/Ping lines stay local and in-flight Vision keeps the latest frame.<br>默认仍是本地 PP-OCRv5。主动切换识别模式并同意后，才把框选区域送去做原样转写；HUD/Ping 仍走本地，进行中的 Vision 只保留最新一帧。
-- **Less invented speech. · 少把乱码当成队友在说话。** Flash OCR near-misses, control-ward purchases, and dragon respawn timers are classified as HUD instead of being guessed into unknown champion names, surrenders, or item names.<br>闪现近形字、控制守卫购买和小龙刷新会按 HUD 处理，不再被猜成不存在的英雄名、投降或装备。
-- **Flash-timer slang. · 闪现时间口语。** Typed calls such as `1213mid`, `933 sup`, and `mid f on` are read locally as “that lane used or still has Flash.”<br>`1213mid`、`933 sup`、`mid f on` 这类口语由本地解读为该分路交了闪现或还有闪现。
-- **Enemy item-bar clicks. · 点对面装备栏。** `PlayerA: PlayerB-item` is spoken as “A said B bought [official item],” using Data Dragon names even when OCR drops the dash.<br>`玩家A：玩家B-装备` 会播成“A说B买了官方装备名”，没有破折号的 OCR 黏连也会尽量还原。
-- **Official Traditional Chinese names. · 官方繁体名称。** Data Dragon `zh_TW` champion, ability, item, and rune names share the same IDs as Korean, Simplified Chinese, and English.<br>台服/港澳繁体英雄、技能、装备和符文与韩文、简体、英文共用同一套官方 ID。
-- **Safer Vision uploads. · 更克制的 Vision 上传。** A local obstruction check runs first; accepted crops are JPEG at native size, not an upscaled PNG. The full screen is never sent.<br>先在本机检查大面积遮挡；通过后门控的裁剪图按原始尺寸以 JPEG 上传，不再放大 PNG，也不会发送全屏。
-- **One running instance. · 只保留一个进程。** A second launch focuses the existing window instead of adding another tray icon.<br>再次启动会唤起已打开的窗口，而不是再放一个托盘图标。
-- **The 2.2 light workspace is unchanged. · 2.2 浅色工作区保持不变。** Welcome, palettes, optional local history, and close-to-tray behave as in 2.2; the welcome/guide screens now advance on their own.<br>欢迎页、配色、可选本地历史和关闭到托盘与 2.2 相同；欢迎页和引导会自动往下走。
+- **Upgraded to .NET 10 LTS & 2× faster local OCR. · 升级 .NET 10 LTS，本地 OCR 提速 2 倍以上。** Warm OCR P50 drops by **57–59%** (`29–54 ms → 12–22 ms`), cold OCR P50 drops by **41–48%** (`122–288 ms → 72–157 ms`), and preflight detectors (`ImageChangeDetector` / `VisionUploadGuard`) run **4–11× faster** with **99%+** fewer heap allocations (see [docs/PERFORMANCE-2026-12-12.md](docs/PERFORMANCE-2026-12-12.md)).<br>迁移至 .NET 10 LTS；热态 OCR P50 延迟下降 **57–59%**，冷态新行 OCR 下降 **41–48%**，画面变化检测与遮挡门控提速 **4–11 倍**、托管分配减少 **99%+**（详见 [docs/PERFORMANCE-2026-12-12.md](docs/PERFORMANCE-2026-12-12.md)）。
+- **Configurable OpenAI-compatible Vision & TTS endpoints. · 视觉模型与语音合成接口全面可配置。** Configure your own OpenAI-compatible translation URL/model, Vision OCR model (no longer hardcoded to `deepseek-v4-flash-vision-exp`), and optional `/audio/speech` TTS server (works with OpenAI TTS or local `sherpa-onnx` / `Kokoro-FastAPI`), plus live audio output device selection.<br>可在 WebUI「更多设置」直接配置 OpenAI 兼容翻译地址/模型、自定义视觉模型（不再写死实验模型名）和可选自定义 TTS 接口（支持 OpenAI TTS 或本机 `sherpa-onnx` / `Kokoro-FastAPI`），并支持实时切换音频输出设备。
+- **Short-line translation & TTS audio LRU caching + Edge clock-skew recovery. · 短句翻译与语音双 LRU 缓存 + Edge 语音自恢复。** Recurring short LoL callouts reuse in-memory translations (re-binding the current speaker) and cached audio clips; Edge Neural TTS automatically recovers from 403 clock-skew errors.<br>高频短句翻译与常用语音播报均内置内存 LRU 缓存（减少重复 API 消耗与播报延迟）；Edge 神经语音支持 403 时钟偏差自动校准重试。
+- **Window-targeted 24bpp capture & in-game global hotkeys. · 窗口定向 24bpp 采集与局内快捷键。** Anchored captures prefer DWM-composed window capture (`PrintWindow` with blank-frame fallback) so overlapping windows do not spoil OCR; toggle pause (`Ctrl+Shift+P`) or mute (`Ctrl+Shift+M`) without leaving the game.<br>绑定游戏窗口后优先使用窗口定向采集（防悬浮窗/弹窗遮挡，黑帧自动降级）；新增可选局内全局快捷键 `Ctrl+Shift+P`（暂停/继续）与 `Ctrl+Shift+M`（静音/恢复）。
+- **User custom slang glossary (`custom_glossary.json`). · 支持用户自定义黑话词典。** Drop optional entries into `%LOCALAPPDATA%\RiftLens\custom_glossary.json` to extend official Data Dragon terminology with your favorite KR slang.<br>可在 `%LOCALAPPDATA%\RiftLens\custom_glossary.json` 追加个人常用韩服黑话与缩写映射，无需改代码。
+- **Hangul segmentation fix & challenge-set accuracy gate. · 韩文切词修复与挑战集准确率门禁。** Fixed thin horizontal Hangul stroke splitting on taller fonts and expanded automated checks to **56 tests** including textured-HUD CER and 0% HUD-leak verification.<br>修复大字号韩文细横笔画被切词劈裂的问题；自动化回归扩至 **56 项**，内置纹理背景挑战集 CER 与 HUD 零泄漏门禁。
 
 > [!NOTE]
-> 2.3 is still a personal, vibe-coded early MVP. Vision is experimental and off by default. Local OCR, client wording, and unusual HUD layouts still need community testing; this snapshot was published after automated checks, not as a finished accuracy guarantee.
+> 2.4 builds on the 2.3 local-first privacy architecture and remains a personal open-source project under the MIT License. Vision mode is still opt-in and off by default.
 >
-> 2.3 仍是个人以 vibe coding 方式维护的早期 MVP。Vision 是实验功能且默认关闭。本地 OCR、客户端文案和少见 HUD 仍需社区测试；本版本通过了仓库内自动化检查，不代表已经承诺对局准确率。
+> 2.4 延续 2.3 的本地优先隐私边界，基于 MIT 协议开源。Vision 模式默认关闭，仅在用户主动选择并同意后启用。
 
 ## At a Glance · 一眼看懂
 
@@ -104,9 +102,9 @@ Full details in [PRIVACY.md](PRIVACY.md). Using online translation or online spe
 - **Smaller publish output** requires .NET 10 Desktop Runtime; the self-contained publish output does **not** need a preinstalled .NET.<br>小体积发布包需要 .NET 10 Desktop Runtime；自包含发布包不需要预装 .NET。
 - **Borderless window mode is recommended** for games. Exclusive fullscreen does not guarantee third-party overlays can display.<br>游戏推荐无边框窗口模式。独占全屏不保证能显示第三方悬浮层。
 
-### Download 2.3 · 下载 2.3
+### Download 2.4 · 下载 2.4
 
-Open the [v2.3.0 release page](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.3.0), download `RiftLens-2.3.0-win-x64.zip`, extract the complete folder, and run `RiftLens.exe`. Keep the packaged `WebUI` folder beside the executable.<br>打开 [v2.3.0 Release 页面](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.3.0)，下载并完整解压 `RiftLens-2.3.0-win-x64.zip`，再运行 `RiftLens.exe`；请保留程序旁边随包提供的 `WebUI` 文件夹。
+Open the [v2.4.0 release page](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.4.0), download `RiftLens-2.4.0-win-x64.zip`, extract the complete folder, and run `RiftLens.exe`. Keep the packaged `WebUI` folder beside the executable.<br>打开 [v2.4.0 Release 页面](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.4.0)，下载并完整解压 `RiftLens-2.4.0-win-x64.zip`，再运行 `RiftLens.exe`；请保留程序旁边随包提供的 `WebUI` 文件夹。
 
 ### Build from Source · 从源码运行
 
