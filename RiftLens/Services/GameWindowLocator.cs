@@ -25,8 +25,15 @@ public static class GameWindowLocator
     private static readonly object CacheGate = new();
     private static readonly Dictionary<string, CachedWindow> WindowCache = new(StringComparer.OrdinalIgnoreCase);
 
-    public static bool TryGetClientBounds(string? preferredProcess, out Rectangle bounds)
+    public static bool TryGetClientBounds(string? preferredProcess, out Rectangle bounds) =>
+        TryGetWindowAndClientBounds(preferredProcess, out _, out bounds);
+
+    public static bool TryGetWindowAndClientBounds(
+        string? preferredProcess,
+        out IntPtr handle,
+        out Rectangle bounds)
     {
+        handle = IntPtr.Zero;
         bounds = Rectangle.Empty;
         var cacheKey = preferredProcess?.Trim() ?? string.Empty;
         var nowTicks = Environment.TickCount64;
@@ -44,6 +51,7 @@ public static class GameWindowLocator
                         && bounds.Width >= 160
                         && bounds.Height >= 120)
                     {
+                        handle = cached.Handle;
                         return true;
                     }
                 }
@@ -61,6 +69,10 @@ public static class GameWindowLocator
             WindowCache[cacheKey] = new CachedWindow(found ? foundHandle : IntPtr.Zero, Environment.TickCount64);
         }
 
+        if (found)
+        {
+            handle = foundHandle;
+        }
         return found;
     }
 

@@ -1,6 +1,8 @@
+using System.Buffers;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using RiftLens.Models;
@@ -14,6 +16,12 @@ internal sealed class PaddleOcrEngine : IDisposable
     private const int DetectionLongSidePerScaleStep = 320;
     private const int RecognitionHeight = 48;
     private const int RecognitionMaxWidth = 1600;
+    private const int MaxLineCacheEntries = 64;
+
+    private static readonly float[] DetLutB = BuildDetLut(0.485f, 0.229f);
+    private static readonly float[] DetLutG = BuildDetLut(0.456f, 0.224f);
+    private static readonly float[] DetLutR = BuildDetLut(0.406f, 0.225f);
+    private static readonly float[] RecLut = BuildRecLut();
 
     private readonly InferenceSession _detector;
     private readonly InferenceSession _koreanRecognizer;
@@ -23,16 +31,18 @@ internal sealed class PaddleOcrEngine : IDisposable
     private readonly string _chineseInput;
     private readonly string[] _koreanDictionary;
     private readonly string[] _chineseDictionary;
+
     // Calls are serialized by BundledOcrService. Retain bounded scratch buffers
     // across frames instead of allocating large arrays on every inference.
     private float[] _detectionValues = Array.Empty<float>();
     private float[] _recognitionValues = Array.Empty<float>();
     private byte[] _detectionMask = Array.Empty<byte>();
     private int[] _componentQueue = Array.Empty<int>();
-    private byte[] _bgrScratch = Array.Empty<byte>();
+    private byte[] _frameBgr = Array.Empty<byte>();
+    private byte[] _rawRowScratch = Array.Empty<byte>();
+    private readonly byte[] _recScratchBgr;
     private readonly Dictionary<LineCropKey, CachedLineResult> _lineCache = new();
     private readonly Queue<LineCropKey> _lineCacheOrder = new();
-    private const int MaxLineCacheEntries = 32;
     private bool _disposed;
 
     public PaddleOcrEngine(string modelDirectory)
@@ -54,6 +64,7 @@ internal sealed class PaddleOcrEngine : IDisposable
             Path.Combine(modelDirectory, "ppocrv5_korean_dict.txt"));
         _chineseDictionary = File.ReadAllLines(
             Path.Combine(modelDirectory, "ppocrv5_dict.txt"));
+        _recScratchBgr = new byte[RecognitionMaxWidth * 3 * RecognitionHeight];
     }
 
     public string Recognize(
@@ -70,12 +81,20 @@ internal sealed class PaddleOcrEngine : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var lines = DetectLines(bitmap, ocrScale, cancellationToken);
-        if (lines.Count == 0 && bitmap.Width >= bitmap.Height * 3)
+        var srcWidth = bitmap.Width;
+        var srcHeight = bitmap.Height;
+        if (srcWidth <= 0 || srcHeight <= 0)
         {
-            lines.Add(new Rectangle(0, 0, bitmap.Width, bitmap.Height));
+            return OcrDocument.FromText(string.Empty);
         }
-        if (lines.Count > 1 && TouchesTopEdge(lines[0], bitmap.Height))
+
+        var (frameBgr, frameStride) = ReadFrameBgr(bitmap);
+        var lines = DetectLines(bitmap, srcWidth, srcHeight, ocrScale, cancellationToken);
+        if (lines.Count == 0 && srcWidth >= srcHeight * 3)
+        {
+            lines.Add(new Rectangle(0, 0, srcWidth, srcHeight));
+        }
+        if (lines.Count > 1 && TouchesTopEdge(lines[0], srcHeight))
         {
             lines.RemoveAt(0);
         }
@@ -84,8 +103,7 @@ internal sealed class PaddleOcrEngine : IDisposable
         foreach (var line in lines)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            using var crop = bitmap.Clone(line, PixelFormat.Format24bppRgb);
-            var cropKey = ComputeCropKey(crop);
+            var cropKey = ComputeCropKey(frameBgr, frameStride, line);
             if (_lineCache.TryGetValue(cropKey, out var cached))
             {
                 if (!string.IsNullOrWhiteSpace(cached.Text))
@@ -99,10 +117,10 @@ internal sealed class PaddleOcrEngine : IDisposable
                 continue;
             }
 
-            var candidate = RecognizeLine(crop, cancellationToken);
+            var candidate = RecognizeLine(bitmap, frameBgr, frameStride, line, cancellationToken);
             var colorEvidence = string.IsNullOrWhiteSpace(candidate.Text)
                 ? null
-                : OcrColorAnalyzer.Analyze(crop, candidate.Text);
+                : OcrColorAnalyzer.AnalyzeBgr(frameBgr, frameStride, line, candidate.Text);
             CacheLineResult(cropKey, new CachedLineResult(candidate.Text, candidate.Confidence, colorEvidence));
             if (!string.IsNullOrWhiteSpace(candidate.Text))
             {
@@ -130,19 +148,23 @@ internal sealed class PaddleOcrEngine : IDisposable
         _chineseRecognizer.Dispose();
     }
 
-    private OcrTextCandidate RecognizeLine(Bitmap line, CancellationToken cancellationToken)
+    private OcrTextCandidate RecognizeLine(
+        Bitmap sourceBitmap,
+        byte[] frameBgr,
+        int frameStride,
+        Rectangle line,
+        CancellationToken cancellationToken)
     {
-        var spans = SegmentWords(line);
+        var spans = SegmentWords(frameBgr, frameStride, line);
         if (spans.Count >= 2 && spans.Count <= 18)
         {
             var selected = new List<OcrTextCandidate>(spans.Count);
-            foreach (var span in spans)
+            for (var i = 0; i < spans.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                using var segment = line.Clone(
-                    new Rectangle(span.Start, 0, span.End - span.Start, line.Height),
-                    PixelFormat.Format24bppRgb);
-                var candidate = RecognizeWithBothModels(segment, cancellationToken);
+                var span = spans[i];
+                var rect = new Rectangle(line.X + span.Start, line.Y, span.End - span.Start, line.Height);
+                var candidate = RecognizeSingleWithBothModels(sourceBitmap, rect, cancellationToken);
                 if (candidate.Text.Length > 0 && candidate.Confidence >= 0.24f)
                 {
                     selected.Add(candidate);
@@ -152,28 +174,45 @@ internal sealed class PaddleOcrEngine : IDisposable
             var segmented = TrilingualOcrFusion.JoinSegments(selected);
             if (selected.Count >= 2 && HasReadableText(segmented))
             {
-                var strongest = selected.MaxBy(candidate => candidate.Confidence)!;
+                var strongest = selected[0];
+                var sumConf = 0f;
+                for (var i = 0; i < selected.Count; i++)
+                {
+                    sumConf += selected[i].Confidence;
+                    if (selected[i].Confidence > strongest.Confidence)
+                    {
+                        strongest = selected[i];
+                    }
+                }
                 return new OcrTextCandidate(
                     segmented,
-                    (float)selected.Average(candidate => candidate.Confidence),
+                    sumConf / selected.Count,
                     strongest.Model);
             }
         }
 
-        return RecognizeWithBothModels(line, cancellationToken);
+        return RecognizeSingleWithBothModels(sourceBitmap, line, cancellationToken);
     }
 
-    private OcrTextCandidate RecognizeWithBothModels(Bitmap bitmap, CancellationToken cancellationToken)
+    private OcrTextCandidate RecognizeSingleWithBothModels(
+        Bitmap sourceBitmap,
+        Rectangle region,
+        CancellationToken cancellationToken)
     {
-        var ratio = bitmap.Width / (double)Math.Max(1, bitmap.Height);
-        var width = Math.Clamp(
-            RoundUp((int)Math.Ceiling(ratio * RecognitionHeight), 4),
-            32,
-            RecognitionMaxWidth);
-        using var resized = Resize(bitmap, width, RecognitionHeight);
-        var tensor = CreateRecognitionTensor(resized);
+        var width = ComputeRecognitionWidth(region.Width, region.Height);
+        var totalElements = 3 * RecognitionHeight * width;
+        if (_recognitionValues.Length < totalElements)
+        {
+            _recognitionValues = new float[totalElements];
+        }
+
+        FillRecognitionTensor(sourceBitmap, region, _recognitionValues, 0, width, width);
+        var tensor = new DenseTensor<float>(
+            _recognitionValues.AsMemory(0, totalElements),
+            new[] { 1, 3, RecognitionHeight, width });
+
         cancellationToken.ThrowIfCancellationRequested();
-        var korean = Recognize(
+        var korean = RecognizeSingle(
             _koreanRecognizer,
             _koreanInput,
             _koreanDictionary,
@@ -184,13 +223,22 @@ internal sealed class PaddleOcrEngine : IDisposable
             return korean;
         }
         cancellationToken.ThrowIfCancellationRequested();
-        var chinese = Recognize(
+        var chinese = RecognizeSingle(
             _chineseRecognizer,
             _chineseInput,
             _chineseDictionary,
             OcrRecognitionModel.ChineseEnglish,
             tensor);
         return TrilingualOcrFusion.Select(korean, chinese);
+    }
+
+    private static int ComputeRecognitionWidth(int width, int height)
+    {
+        var ratio = width / (double)Math.Max(1, height);
+        return Math.Clamp(
+            RoundUp((int)Math.Ceiling(ratio * RecognitionHeight), 4),
+            32,
+            RecognitionMaxWidth);
     }
 
     private static bool CanSkipChineseRecognizer(OcrTextCandidate korean)
@@ -239,7 +287,7 @@ internal sealed class PaddleOcrEngine : IDisposable
         return hasHangul || (hasDigitOrAscii && korean.Confidence >= 0.96f);
     }
 
-    private static OcrTextCandidate Recognize(
+    private static OcrTextCandidate RecognizeSingle(
         InferenceSession session,
         string inputName,
         string[] dictionary,
@@ -259,16 +307,26 @@ internal sealed class PaddleOcrEngine : IDisposable
 
         var timeSteps = dimensions[1];
         var classes = dimensions[2];
-        // Consume the dense output while its owning results collection is alive.
         ReadOnlySpan<float> values = output is DenseTensor<float> dense
             ? dense.Buffer.Span : output.ToArray();
-        var text = new System.Text.StringBuilder();
+        return DecodeCtc(values, 0, timeSteps, classes, dictionary, model);
+    }
+
+    private static OcrTextCandidate DecodeCtc(
+        ReadOnlySpan<float> values,
+        int batchOffset,
+        int timeSteps,
+        int classes,
+        string[] dictionary,
+        OcrRecognitionModel model)
+    {
+        var text = new StringBuilder(Math.Min(timeSteps, 64));
         var confidence = 0f;
         var accepted = 0;
         var previous = -1;
         for (var time = 0; time < timeSteps; time++)
         {
-            var offset = time * classes;
+            var offset = batchOffset + time * classes;
             var bestIndex = 0;
             var bestScore = values[offset];
             for (var index = 1; index < classes; index++)
@@ -291,22 +349,23 @@ internal sealed class PaddleOcrEngine : IDisposable
         }
 
         return new OcrTextCandidate(
-            text.ToString().Normalize(System.Text.NormalizationForm.FormC),
+            text.ToString().Normalize(NormalizationForm.FormC),
             accepted == 0 ? 0f : confidence / accepted,
             model);
     }
 
     private List<Rectangle> DetectLines(
         Bitmap source,
+        int srcWidth,
+        int srcHeight,
         int ocrScale,
         CancellationToken cancellationToken)
     {
         var detectionLongSide = DetectionLongSidePerScaleStep * Math.Clamp(ocrScale, 3, 4);
-        var scale = detectionLongSide / (double)Math.Max(source.Width, source.Height);
-        var inputWidth = Math.Max(32, RoundToNearest(source.Width * scale, 32));
-        var inputHeight = Math.Max(32, RoundToNearest(source.Height * scale, 32));
-        using var resized = Resize(source, inputWidth, inputHeight);
-        var tensor = CreateDetectionTensor(resized);
+        var scale = detectionLongSide / (double)Math.Max(srcWidth, srcHeight);
+        var inputWidth = Math.Max(32, RoundToNearest(srcWidth * scale, 32));
+        var inputHeight = Math.Max(32, RoundToNearest(srcHeight * scale, 32));
+        var tensor = CreateDetectionTensor(source, inputWidth, inputHeight);
         cancellationToken.ThrowIfCancellationRequested();
         using var results = _detector.Run(new[]
         {
@@ -324,32 +383,31 @@ internal sealed class PaddleOcrEngine : IDisposable
         ReadOnlySpan<float> probabilities = output is DenseTensor<float> dense
             ? dense.Buffer.Span : output.ToArray();
         var components = FindComponents(probabilities, outputWidth, outputHeight);
-        var ratioX = source.Width / (double)outputWidth;
-        var ratioY = source.Height / (double)outputHeight;
+        var ratioX = srcWidth / (double)outputWidth;
+        var ratioY = srcHeight / (double)outputHeight;
         var boxes = new List<Rectangle>(components.Count);
         foreach (var component in components)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var componentWidth = component.Right - component.Left + 1;
             var componentHeight = component.Bottom - component.Top + 1;
             var expandX = Math.Max(3, (int)Math.Round(componentHeight * 0.55));
             var expandY = Math.Max(2, (int)Math.Round(componentHeight * 0.35));
             var left = Math.Clamp(
                 (int)Math.Floor((component.Left - expandX) * ratioX),
                 0,
-                source.Width - 1);
+                srcWidth - 1);
             var top = Math.Clamp(
                 (int)Math.Floor((component.Top - expandY) * ratioY),
                 0,
-                source.Height - 1);
+                srcHeight - 1);
             var right = Math.Clamp(
                 (int)Math.Ceiling((component.Right + 1 + expandX) * ratioX),
                 left + 1,
-                source.Width);
+                srcWidth);
             var bottom = Math.Clamp(
                 (int)Math.Ceiling((component.Bottom + 1 + expandY) * ratioY),
                 top + 1,
-                source.Height);
+                srcHeight);
             var box = Rectangle.FromLTRB(left, top, right, bottom);
             if (box.Width >= 4 && box.Height >= 4)
             {
@@ -398,17 +456,33 @@ internal sealed class PaddleOcrEngine : IDisposable
                 var index = queue[head++];
                 var x = index % width;
                 var y = index / width;
-                left = Math.Min(left, x);
-                right = Math.Max(right, x);
-                top = Math.Min(top, y);
-                bottom = Math.Max(bottom, y);
+                if (x < left) left = x;
+                if (x > right) right = x;
+                if (y < top) top = y;
+                if (y > bottom) bottom = y;
                 score += probabilities[index];
                 count++;
 
-                TryQueue(index - 1, x > 0);
-                TryQueue(index + 1, x + 1 < width);
-                TryQueue(index - width, y > 0);
-                TryQueue(index + width, y + 1 < height);
+                if (x > 0 && mask[index - 1] != 0)
+                {
+                    mask[index - 1] = 0;
+                    queue[tail++] = index - 1;
+                }
+                if (x + 1 < width && mask[index + 1] != 0)
+                {
+                    mask[index + 1] = 0;
+                    queue[tail++] = index + 1;
+                }
+                if (y > 0 && mask[index - width] != 0)
+                {
+                    mask[index - width] = 0;
+                    queue[tail++] = index - width;
+                }
+                if (y + 1 < height && mask[index + width] != 0)
+                {
+                    mask[index + width] = 0;
+                    queue[tail++] = index + width;
+                }
             }
 
             if (right - left + 1 >= 4
@@ -418,25 +492,21 @@ internal sealed class PaddleOcrEngine : IDisposable
             {
                 result.Add(new DetectionComponent(left, top, right, bottom));
             }
-
-            void TryQueue(int index, bool inBounds)
-            {
-                if (!inBounds || mask[index] == 0)
-                {
-                    return;
-                }
-                mask[index] = 0;
-                queue[tail++] = index;
-            }
         }
         return result;
     }
 
     private static List<Rectangle> MergeLineBoxes(List<Rectangle> boxes)
     {
-        var merged = new List<Rectangle>();
-        foreach (var box in boxes.OrderBy(item => item.Top).ThenBy(item => item.Left))
+        boxes.Sort(static (a, b) =>
         {
+            var topCompare = a.Top.CompareTo(b.Top);
+            return topCompare != 0 ? topCompare : a.Left.CompareTo(b.Left);
+        });
+        var merged = new List<Rectangle>(boxes.Count);
+        for (var i = 0; i < boxes.Count; i++)
+        {
+            var box = boxes[i];
             var mergedIndex = -1;
             for (var index = 0; index < merged.Count; index++)
             {
@@ -467,151 +537,373 @@ internal sealed class PaddleOcrEngine : IDisposable
                 merged[mergedIndex] = Rectangle.Union(merged[mergedIndex], box);
             }
         }
-        return merged.OrderBy(item => item.Top).ThenBy(item => item.Left).ToList();
+        merged.Sort(static (a, b) =>
+        {
+            var topCompare = a.Top.CompareTo(b.Top);
+            return topCompare != 0 ? topCompare : a.Left.CompareTo(b.Left);
+        });
+        return merged;
     }
 
-    private List<(int Start, int End)> SegmentWords(Bitmap bitmap)
+    private static List<(int Start, int End)> SegmentWords(
+        byte[] frameBgr,
+        int frameStride,
+        Rectangle line)
     {
-        var (pixels, stride) = ReadBgr(bitmap);
-        var borderSamples = new List<(byte B, byte G, byte R)>(
-            (bitmap.Width + bitmap.Height) * 2);
-        for (var x = 0; x < bitmap.Width; x++)
+        var width = line.Width;
+        var height = line.Height;
+        Span<int> histB = stackalloc int[256];
+        Span<int> histG = stackalloc int[256];
+        Span<int> histR = stackalloc int[256];
+        histB.Clear();
+        histG.Clear();
+        histR.Clear();
+
+        var sampleCount = 0;
+        var topRowOffset = line.Y * frameStride + line.X * 3;
+        var bottomRowOffset = (line.Y + height - 1) * frameStride + line.X * 3;
+        for (var x = 0; x < width; x++)
         {
-            borderSamples.Add(ReadPixel(pixels, stride, x, 0));
-            borderSamples.Add(ReadPixel(pixels, stride, x, bitmap.Height - 1));
+            var offT = topRowOffset + x * 3;
+            histB[frameBgr[offT]]++;
+            histG[frameBgr[offT + 1]]++;
+            histR[frameBgr[offT + 2]]++;
+
+            var offB = bottomRowOffset + x * 3;
+            histB[frameBgr[offB]]++;
+            histG[frameBgr[offB + 1]]++;
+            histR[frameBgr[offB + 2]]++;
+            sampleCount += 2;
         }
-        for (var y = 0; y < bitmap.Height; y++)
+        var rightColDelta = (width - 1) * 3;
+        for (var y = 0; y < height; y++)
         {
-            borderSamples.Add(ReadPixel(pixels, stride, 0, y));
-            borderSamples.Add(ReadPixel(pixels, stride, bitmap.Width - 1, y));
+            var offL = (line.Y + y) * frameStride + line.X * 3;
+            histB[frameBgr[offL]]++;
+            histG[frameBgr[offL + 1]]++;
+            histR[frameBgr[offL + 2]]++;
+
+            var offR = offL + rightColDelta;
+            histB[frameBgr[offR]]++;
+            histG[frameBgr[offR + 1]]++;
+            histR[frameBgr[offR + 2]]++;
+            sampleCount += 2;
         }
 
-        var background = MedianColor(borderSamples);
-        var occupied = new bool[bitmap.Width];
-        var minimumPixels = Math.Max(1, (int)Math.Round(bitmap.Height * 0.08));
-        for (var x = 0; x < bitmap.Width; x++)
+        var middle = sampleCount / 2;
+        var bgB = MedianFromHistogram(histB, middle);
+        var bgG = MedianFromHistogram(histG, middle);
+        var bgR = MedianFromHistogram(histR, middle);
+
+        var occupiedRent = width > 1024 ? ArrayPool<bool>.Shared.Rent(width) : null;
+        Span<bool> occupied = occupiedRent is not null
+            ? occupiedRent.AsSpan(0, width)
+            : stackalloc bool[width];
+        occupied.Clear();
+
+        try
         {
-            var count = 0;
-            for (var y = 0; y < bitmap.Height; y++)
+            // Keep thin horizontal Hangul strokes (e.g. ㄴ + ㅏ in 나) connected across columns.
+            var minimumPixels = Math.Max(1, (int)Math.Floor(height * 0.06));
+            for (var x = 0; x < width; x++)
             {
-                var pixel = ReadPixel(pixels, stride, x, y);
-                var difference = Math.Max(
-                    Math.Abs(pixel.B - background.B),
-                    Math.Max(
-                        Math.Abs(pixel.G - background.G),
-                        Math.Abs(pixel.R - background.R)));
-                if (difference >= 20 && ++count >= minimumPixels)
+                var count = 0;
+                var colBase = line.Y * frameStride + (line.X + x) * 3;
+                for (var y = 0; y < height; y++)
                 {
-                    occupied[x] = true;
-                    break;
+                    var offset = colBase + y * frameStride;
+                    var diffB = frameBgr[offset] - bgB;
+                    if (diffB < 0) diffB = -diffB;
+                    if (diffB >= 20)
+                    {
+                        if (++count >= minimumPixels)
+                        {
+                            occupied[x] = true;
+                            break;
+                        }
+                        continue;
+                    }
+                    var diffG = frameBgr[offset + 1] - bgG;
+                    if (diffG < 0) diffG = -diffG;
+                    if (diffG >= 20)
+                    {
+                        if (++count >= minimumPixels)
+                        {
+                            occupied[x] = true;
+                            break;
+                        }
+                        continue;
+                    }
+                    var diffR = frameBgr[offset + 2] - bgR;
+                    if (diffR < 0) diffR = -diffR;
+                    if (diffR >= 20 && ++count >= minimumPixels)
+                    {
+                        occupied[x] = true;
+                        break;
+                    }
                 }
             }
-        }
 
-        var runs = new List<(int Start, int End)>();
-        int? start = null;
-        for (var x = 0; x < occupied.Length; x++)
-        {
-            if (occupied[x] && start is null)
+            var grouped = new List<(int Start, int End)>(12);
+            var wordGap = Math.Max(3, (int)Math.Round(height * 0.40));
+            var runStart = -1;
+            for (var x = 0; x <= width; x++)
             {
-                start = x;
+                var isOcc = x < width && occupied[x];
+                if (isOcc && runStart < 0)
+                {
+                    runStart = x;
+                }
+                else if (!isOcc && runStart >= 0)
+                {
+                    if (grouped.Count > 0 && runStart - grouped[^1].End <= wordGap)
+                    {
+                        grouped[^1] = (grouped[^1].Start, x);
+                    }
+                    else
+                    {
+                        grouped.Add((runStart, x));
+                    }
+                    runStart = -1;
+                }
             }
-            else if (!occupied[x] && start is not null)
-            {
-                runs.Add((start.Value, x));
-                start = null;
-            }
-        }
-        if (start is not null)
-        {
-            runs.Add((start.Value, occupied.Length));
-        }
 
-        var grouped = new List<(int Start, int End)>();
-        var wordGap = Math.Max(3, (int)Math.Round(bitmap.Height * 0.40));
-        foreach (var run in runs)
-        {
-            if (grouped.Count > 0 && run.Start - grouped[^1].End <= wordGap)
+            var spans = new List<(int Start, int End)>(grouped.Count);
+            for (var i = 0; i < grouped.Count; i++)
             {
-                grouped[^1] = (grouped[^1].Start, run.End);
+                var run = grouped[i];
+                if (run.End - run.Start >= 2)
+                {
+                    var s = Math.Max(0, run.Start - 2);
+                    var e = Math.Min(width, run.End + 2);
+                    if (e > s)
+                    {
+                        spans.Add((s, e));
+                    }
+                }
             }
-            else
+            return spans;
+        }
+        finally
+        {
+            if (occupiedRent is not null)
             {
-                grouped.Add(run);
+                ArrayPool<bool>.Shared.Return(occupiedRent);
             }
         }
-
-        return grouped
-            .Where(run => run.End - run.Start >= 2)
-            .Select(run => (
-                Math.Max(0, run.Start - 2),
-                Math.Min(bitmap.Width, run.End + 2)))
-            .Where(run => run.Item2 > run.Item1)
-            .ToList();
     }
 
-    private DenseTensor<float> CreateDetectionTensor(Bitmap bitmap)
+    private DenseTensor<float> CreateDetectionTensor(
+        Bitmap source,
+        int dstWidth,
+        int dstHeight)
     {
-        var (pixels, stride) = ReadBgr(bitmap);
-        var plane = bitmap.Width * bitmap.Height;
+        var plane = dstWidth * dstHeight;
         if (_detectionValues.Length < plane * 3) _detectionValues = new float[plane * 3];
         var values = _detectionValues;
-        for (var y = 0; y < bitmap.Height; y++)
-        {
-            for (var x = 0; x < bitmap.Width; x++)
-            {
-                var pixel = ReadPixel(pixels, stride, x, y);
-                var index = y * bitmap.Width + x;
-                values[index] = (pixel.B / 255f - 0.485f) / 0.229f;
-                values[plane + index] = (pixel.G / 255f - 0.456f) / 0.224f;
-                values[plane * 2 + index] = (pixel.R / 255f - 0.406f) / 0.225f;
-            }
-        }
-        return new DenseTensor<float>(values.AsMemory(0, plane * 3), new[] { 1, 3, bitmap.Height, bitmap.Width });
-    }
+        var lutB = DetLutB;
+        var lutG = DetLutG;
+        var lutR = DetLutR;
 
-    private DenseTensor<float> CreateRecognitionTensor(Bitmap bitmap)
-    {
-        var (pixels, stride) = ReadBgr(bitmap);
-        var plane = bitmap.Width * bitmap.Height;
-        if (_recognitionValues.Length < plane * 3) _recognitionValues = new float[plane * 3];
-        var values = _recognitionValues;
-        for (var y = 0; y < bitmap.Height; y++)
+        using var resized = new Bitmap(dstWidth, dstHeight, PixelFormat.Format24bppRgb);
+        using (var graphics = Graphics.FromImage(resized))
         {
-            for (var x = 0; x < bitmap.Width; x++)
-            {
-                var pixel = ReadPixel(pixels, stride, x, y);
-                var index = y * bitmap.Width + x;
-                values[index] = pixel.B / 127.5f - 1f;
-                values[plane + index] = pixel.G / 127.5f - 1f;
-                values[plane * 2 + index] = pixel.R / 127.5f - 1f;
-            }
+            graphics.CompositingMode = CompositingMode.SourceCopy;
+            graphics.CompositingQuality = CompositingQuality.HighQuality;
+            graphics.InterpolationMode = InterpolationMode.HighQualityBilinear;
+            graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            graphics.DrawImage(
+                source,
+                new Rectangle(0, 0, dstWidth, dstHeight),
+                0,
+                0,
+                source.Width,
+                source.Height,
+                GraphicsUnit.Pixel);
         }
-        return new DenseTensor<float>(values.AsMemory(0, plane * 3), new[] { 1, 3, bitmap.Height, bitmap.Width });
-    }
 
-    private (byte[] Pixels, int Stride) ReadBgr(Bitmap bitmap)
-    {
-        using var converted = bitmap.PixelFormat == PixelFormat.Format24bppRgb
-            ? null
-            : bitmap.Clone(
-                new Rectangle(0, 0, bitmap.Width, bitmap.Height),
-                PixelFormat.Format24bppRgb);
-        var target = converted ?? bitmap;
-        var data = target.LockBits(
-            new Rectangle(0, 0, target.Width, target.Height),
+        var data = resized.LockBits(
+            new Rectangle(0, 0, dstWidth, dstHeight),
             ImageLockMode.ReadOnly,
             PixelFormat.Format24bppRgb);
         try
         {
             var stride = Math.Abs(data.Stride);
-            var required = stride * target.Height;
-            if (_bgrScratch.Length < required)
+            var rowBytes = dstWidth * 3;
+            if (_rawRowScratch.Length < rowBytes) _rawRowScratch = new byte[rowBytes];
+            var row = _rawRowScratch;
+            var scan0 = data.Scan0;
+            for (var y = 0; y < dstHeight; y++)
             {
-                _bgrScratch = new byte[required];
+                Marshal.Copy(IntPtr.Add(scan0, y * stride), row, 0, rowBytes);
+                var dstRow = y * dstWidth;
+                for (var x = 0; x < dstWidth; x++)
+                {
+                    var off = x * 3;
+                    var idx = dstRow + x;
+                    values[idx] = lutB[row[off]];
+                    values[plane + idx] = lutG[row[off + 1]];
+                    values[plane * 2 + idx] = lutR[row[off + 2]];
+                }
             }
-            Marshal.Copy(data.Scan0, _bgrScratch, 0, required);
-            return (_bgrScratch, stride);
+        }
+        finally
+        {
+            resized.UnlockBits(data);
+        }
+
+        return new DenseTensor<float>(values.AsMemory(0, plane * 3), new[] { 1, 3, dstHeight, dstWidth });
+    }
+
+    private void FillRecognitionTensor(
+        Bitmap sourceBitmap,
+        Rectangle region,
+        float[] values,
+        int baseOffset,
+        int targetWidth,
+        int batchWidth)
+    {
+        using var segment = sourceBitmap.Clone(region, PixelFormat.Format24bppRgb);
+        using var resized = new Bitmap(targetWidth, RecognitionHeight, PixelFormat.Format24bppRgb);
+        using (var graphics = Graphics.FromImage(resized))
+        {
+            graphics.CompositingMode = CompositingMode.SourceCopy;
+            graphics.CompositingQuality = CompositingQuality.HighQuality;
+            graphics.InterpolationMode = InterpolationMode.HighQualityBilinear;
+            graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            graphics.DrawImage(
+                segment,
+                new Rectangle(0, 0, targetWidth, RecognitionHeight),
+                0,
+                0,
+                segment.Width,
+                segment.Height,
+                GraphicsUnit.Pixel);
+        }
+
+        var data = resized.LockBits(
+            new Rectangle(0, 0, targetWidth, RecognitionHeight),
+            ImageLockMode.ReadOnly,
+            PixelFormat.Format24bppRgb);
+        try
+        {
+            var stride = Math.Abs(data.Stride);
+            var rowBytes = targetWidth * 3;
+            var plane = RecognitionHeight * batchWidth;
+            var plane1 = baseOffset + plane;
+            var plane2 = baseOffset + plane * 2;
+            var lut = RecLut;
+            var bgr = _recScratchBgr;
+            var scan0 = data.Scan0;
+
+            for (var y = 0; y < RecognitionHeight; y++)
+            {
+                Marshal.Copy(IntPtr.Add(scan0, y * stride), bgr, 0, rowBytes);
+                var dstRow = y * batchWidth;
+                var lastB = 0f;
+                var lastG = 0f;
+                var lastR = 0f;
+                for (var x = 0; x < targetWidth; x++)
+                {
+                    var off = x * 3;
+                    lastB = lut[bgr[off]];
+                    lastG = lut[bgr[off + 1]];
+                    lastR = lut[bgr[off + 2]];
+                    var idx = dstRow + x;
+                    values[baseOffset + idx] = lastB;
+                    values[plane1 + idx] = lastG;
+                    values[plane2 + idx] = lastR;
+                }
+                for (var x = targetWidth; x < batchWidth; x++)
+                {
+                    var idx = dstRow + x;
+                    values[baseOffset + idx] = lastB;
+                    values[plane1 + idx] = lastG;
+                    values[plane2 + idx] = lastR;
+                }
+            }
+        }
+        finally
+        {
+            resized.UnlockBits(data);
+        }
+    }
+
+    private (byte[] Pixels, int Stride) ReadFrameBgr(Bitmap bitmap)
+    {
+        var width = bitmap.Width;
+        var height = bitmap.Height;
+        var format = bitmap.PixelFormat;
+        var bytesPerPixel = format switch
+        {
+            PixelFormat.Format24bppRgb => 3,
+            PixelFormat.Format32bppRgb or PixelFormat.Format32bppArgb or PixelFormat.Format32bppPArgb => 4,
+            _ => 0
+        };
+
+        using var converted = bytesPerPixel == 0
+            ? bitmap.Clone(new Rectangle(0, 0, width, height), PixelFormat.Format24bppRgb)
+            : null;
+        var target = converted ?? bitmap;
+        if (bytesPerPixel == 0)
+        {
+            format = PixelFormat.Format24bppRgb;
+            bytesPerPixel = 3;
+        }
+
+        var data = target.LockBits(
+            new Rectangle(0, 0, width, height),
+            ImageLockMode.ReadOnly,
+            format);
+        try
+        {
+            var dstStride = width * 3;
+            var required = dstStride * height;
+            if (_frameBgr.Length < required)
+            {
+                _frameBgr = new byte[required];
+            }
+
+            var srcStride = data.Stride;
+            var scan0 = data.Scan0;
+            if (bytesPerPixel == 3 && srcStride == dstStride)
+            {
+                Marshal.Copy(scan0, _frameBgr, 0, required);
+                return (_frameBgr, dstStride);
+            }
+
+            var srcRowBytes = width * bytesPerPixel;
+            if (_rawRowScratch.Length < srcRowBytes)
+            {
+                _rawRowScratch = new byte[srcRowBytes];
+            }
+
+            if (bytesPerPixel == 3)
+            {
+                for (var y = 0; y < height; y++)
+                {
+                    Marshal.Copy(IntPtr.Add(scan0, y * srcStride), _frameBgr, y * dstStride, dstStride);
+                }
+            }
+            else
+            {
+                var rawRow = _rawRowScratch;
+                var dst = _frameBgr;
+                for (var y = 0; y < height; y++)
+                {
+                    Marshal.Copy(IntPtr.Add(scan0, y * srcStride), rawRow, 0, srcRowBytes);
+                    var dstOffset = y * dstStride;
+                    for (var x = 0; x < width; x++)
+                    {
+                        var srcOffset = x * 4;
+                        dst[dstOffset++] = rawRow[srcOffset];
+                        dst[dstOffset++] = rawRow[srcOffset + 1];
+                        dst[dstOffset++] = rawRow[srcOffset + 2];
+                    }
+                }
+            }
+
+            return (_frameBgr, dstStride);
         }
         finally
         {
@@ -619,25 +911,24 @@ internal sealed class PaddleOcrEngine : IDisposable
         }
     }
 
-    private LineCropKey ComputeCropKey(Bitmap crop)
+    private static LineCropKey ComputeCropKey(byte[] frameBgr, int frameStride, Rectangle line)
     {
-        var (pixels, stride) = ReadBgr(crop);
-        var width = crop.Width;
-        var height = crop.Height;
+        var width = line.Width;
+        var height = line.Height;
         ulong hash = 14695981039346656037UL;
         var rowStep = Math.Max(1, height / 24);
         var colStep = Math.Max(1, width / 96);
         for (var y = 0; y < height; y += rowStep)
         {
-            var rowOffset = y * stride;
+            var rowOffset = (line.Y + y) * frameStride + line.X * 3;
             for (var x = 0; x < width; x += colStep)
             {
                 var offset = rowOffset + x * 3;
-                hash ^= pixels[offset];
+                hash ^= frameBgr[offset];
                 hash *= 1099511628211UL;
-                hash ^= pixels[offset + 1];
+                hash ^= frameBgr[offset + 1];
                 hash *= 1099511628211UL;
-                hash ^= pixels[offset + 2];
+                hash ^= frameBgr[offset + 2];
                 hash *= 1099511628211UL;
             }
         }
@@ -658,55 +949,50 @@ internal sealed class PaddleOcrEngine : IDisposable
         }
     }
 
-    private static (byte B, byte G, byte R) ReadPixel(
-        byte[] pixels,
-        int stride,
-        int x,
-        int y)
+    private static byte MedianFromHistogram(ReadOnlySpan<int> histogram, int middle)
     {
-        var offset = y * stride + x * 3;
-        return (pixels[offset], pixels[offset + 1], pixels[offset + 2]);
+        var cumulative = 0;
+        for (var value = 0; value < 256; value++)
+        {
+            cumulative += histogram[value];
+            if (cumulative > middle)
+            {
+                return (byte)value;
+            }
+        }
+        return 0;
     }
 
-    private static (byte B, byte G, byte R) MedianColor(
-        List<(byte B, byte G, byte R)> samples)
+    private static float[] BuildDetLut(float mean, float std)
     {
-        var blue = samples.Select(sample => sample.B).ToArray();
-        var green = samples.Select(sample => sample.G).ToArray();
-        var red = samples.Select(sample => sample.R).ToArray();
-        Array.Sort(blue);
-        Array.Sort(green);
-        Array.Sort(red);
-        var middle = samples.Count / 2;
-        return (blue[middle], green[middle], red[middle]);
+        var lut = new float[256];
+        for (var i = 0; i < 256; i++)
+        {
+            lut[i] = (i / 255f - mean) / std;
+        }
+        return lut;
     }
 
-    private static Bitmap Resize(Bitmap source, int width, int height)
+    private static float[] BuildRecLut()
     {
-        var result = new Bitmap(width, height, PixelFormat.Format24bppRgb);
-        using var graphics = Graphics.FromImage(result);
-        graphics.CompositingMode = CompositingMode.SourceCopy;
-        graphics.CompositingQuality = CompositingQuality.HighQuality;
-        graphics.InterpolationMode = InterpolationMode.HighQualityBilinear;
-        graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        graphics.DrawImage(
-            source,
-            new Rectangle(0, 0, width, height),
-            0,
-            0,
-            source.Width,
-            source.Height,
-            GraphicsUnit.Pixel);
-        return result;
+        var lut = new float[256];
+        for (var i = 0; i < 256; i++)
+        {
+            lut[i] = i / 127.5f - 1f;
+        }
+        return lut;
     }
 
     private static SessionOptions CreateSessionOptions()
     {
-        return new SessionOptions
+        // Use a modest fraction of logical cores (2-3) with spinning disabled so OCR runs
+        // significantly faster while keeping CPU utilization low alongside the game.
+        var intraThreads = Math.Clamp(Environment.ProcessorCount / 4, 2, 3);
+        var options = new SessionOptions
         {
             ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
             GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
-            IntraOpNumThreads = 1,
+            IntraOpNumThreads = intraThreads,
             InterOpNumThreads = 1,
             // Keep the CPU arena for low-latency reuse, but do not retain a fixed
             // memory pattern for three models whose chat-line widths vary heavily.
@@ -714,6 +1000,8 @@ internal sealed class PaddleOcrEngine : IDisposable
             EnableMemoryPattern = false,
             LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR
         };
+        options.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
+        return options;
     }
 
     private static bool HasReadableText(string text) =>

@@ -31,75 +31,84 @@ internal static partial class OcrColorAnalyzer
             var stride = Math.Abs(data.Stride);
             var pixels = new byte[stride * bitmap.Height];
             Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
-
-            var splitX = EstimateContentStart(bitmap.Width, recognizedText);
-            var step = bitmap.Width * bitmap.Height > 48_000 ? 2 : 1;
-            var total = 0;
-            var cyan = 0;
-            var neutral = 0;
-            var warning = 0;
-            var prefixTotal = 0;
-            var prefixCyan = 0;
-            var contentTotal = 0;
-            var contentNeutral = 0;
-
-            for (var y = 0; y < bitmap.Height; y += step)
-            {
-                for (var x = 0; x < bitmap.Width; x += step)
-                {
-                    var offset = y * stride + x * 3;
-                    var blue = pixels[offset];
-                    var green = pixels[offset + 1];
-                    var red = pixels[offset + 2];
-                    var maximum = Math.Max(red, Math.Max(green, blue));
-                    var minimum = Math.Min(red, Math.Min(green, blue));
-                    var spread = maximum - minimum;
-                    var luminance = (red * 3 + green * 6 + blue) / 10;
-
-                    // Skip the dark translucent chat background and anti-aliasing haze.
-                    if (maximum < 88 || luminance < 72)
-                    {
-                        continue;
-                    }
-
-                    var isCyan = blue >= 112
-                        && green >= 102
-                        && red + 16 <= Math.Min(blue, green);
-                    var isNeutral = luminance >= 132 && spread <= 52;
-                    var isWarning = red >= 128
-                        && ((red >= green + 28 && red >= blue + 24)
-                            || (green >= 112 && blue + 34 <= Math.Min(red, green)));
-
-                    total++;
-                    if (isCyan) cyan++;
-                    if (isNeutral) neutral++;
-                    if (isWarning) warning++;
-
-                    if (x < splitX)
-                    {
-                        prefixTotal++;
-                        if (isCyan) prefixCyan++;
-                    }
-                    else
-                    {
-                        contentTotal++;
-                        if (isNeutral) contentNeutral++;
-                    }
-                }
-            }
-
-            return new OcrColorEvidence(
-                total,
-                Ratio(cyan, total),
-                Ratio(neutral, total),
-                Ratio(warning, total),
-                Ratio(prefixCyan, prefixTotal),
-                Ratio(contentNeutral, contentTotal));
+            return AnalyzeBgr(pixels, stride, new Rectangle(0, 0, bitmap.Width, bitmap.Height), recognizedText);
         }
         finally
         {
             bitmap.UnlockBits(data);
         }
+    }
+
+    internal static OcrColorEvidence AnalyzeBgr(
+        ReadOnlySpan<byte> pixels,
+        int stride,
+        Rectangle region,
+        string recognizedText)
+    {
+        var splitX = EstimateContentStart(region.Width, recognizedText);
+        var step = region.Width * region.Height > 48_000 ? 2 : 1;
+        var total = 0;
+        var cyan = 0;
+        var neutral = 0;
+        var warning = 0;
+        var prefixTotal = 0;
+        var prefixCyan = 0;
+        var contentTotal = 0;
+        var contentNeutral = 0;
+
+        for (var y = 0; y < region.Height; y += step)
+        {
+            var rowOffset = (region.Y + y) * stride + region.X * 3;
+            for (var x = 0; x < region.Width; x += step)
+            {
+                var offset = rowOffset + x * 3;
+                var blue = pixels[offset];
+                var green = pixels[offset + 1];
+                var red = pixels[offset + 2];
+                var maximum = Math.Max(red, Math.Max(green, blue));
+                var minimum = Math.Min(red, Math.Min(green, blue));
+                var spread = maximum - minimum;
+                var luminance = (red * 3 + green * 6 + blue) / 10;
+
+                // Skip the dark translucent chat background and anti-aliasing haze.
+                if (maximum < 88 || luminance < 72)
+                {
+                    continue;
+                }
+
+                var isCyan = blue >= 112
+                    && green >= 102
+                    && red + 16 <= Math.Min(blue, green);
+                var isNeutral = luminance >= 132 && spread <= 52;
+                var isWarning = red >= 128
+                    && ((red >= green + 28 && red >= blue + 24)
+                        || (green >= 112 && blue + 34 <= Math.Min(red, green)));
+
+                total++;
+                if (isCyan) cyan++;
+                if (isNeutral) neutral++;
+                if (isWarning) warning++;
+
+                if (x < splitX)
+                {
+                    prefixTotal++;
+                    if (isCyan) prefixCyan++;
+                }
+                else
+                {
+                    contentTotal++;
+                    if (isNeutral) contentNeutral++;
+                }
+            }
+        }
+
+        return new OcrColorEvidence(
+            total,
+            Ratio(cyan, total),
+            Ratio(neutral, total),
+            Ratio(warning, total),
+            Ratio(prefixCyan, prefixTotal),
+            Ratio(contentNeutral, contentTotal));
     }
 
     private static int EstimateContentStart(int width, string text)

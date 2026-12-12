@@ -7,72 +7,113 @@ public sealed class ImageChangeDetector
 {
     private const int SignatureWidth = 64;
     private const int SignatureHeight = 24;
-    private byte[]? _previous;
+    private const int SignatureLength = SignatureWidth * SignatureHeight;
+
+    private byte[] _previous = new byte[SignatureLength];
+    private byte[] _current = new byte[SignatureLength];
+    private byte[] _rowScratch = Array.Empty<byte>();
+    private bool _hasPrevious;
 
     public bool HasMeaningfulChange(Bitmap bitmap, double threshold)
     {
-        var current = CreateSignature(bitmap);
-        if (_previous is null)
+        FillSignature(bitmap, _current);
+        if (!_hasPrevious)
         {
-            _previous = current;
+            SwapBuffers();
+            _hasPrevious = true;
             return true;
         }
 
         if (threshold <= 0)
         {
-            _previous = current;
+            SwapBuffers();
             return true;
         }
 
         var changed = 0;
-        for (var index = 0; index < current.Length; index++)
+        var current = _current;
+        var previous = _previous;
+        for (var index = 0; index < SignatureLength; index++)
         {
-            if (Math.Abs(current[index] - _previous[index]) >= 18)
+            var diff = current[index] - previous[index];
+            if (diff >= 18 || diff <= -18)
             {
                 changed++;
             }
         }
 
-        _previous = current;
-        return changed / (double)current.Length >= Math.Clamp(threshold, 0.005, 0.5);
+        SwapBuffers();
+        return changed / (double)SignatureLength >= Math.Clamp(threshold, 0.005, 0.5);
     }
 
-    public void Reset() => _previous = null;
+    public void Reset() => _hasPrevious = false;
 
-    private static byte[] CreateSignature(Bitmap source)
+    private void SwapBuffers() => (_previous, _current) = (_current, _previous);
+
+    private void FillSignature(Bitmap source, byte[] destination)
     {
-        using var sampled = new Bitmap(SignatureWidth, SignatureHeight, PixelFormat.Format32bppArgb);
-        using (var graphics = Graphics.FromImage(sampled))
+        var width = source.Width;
+        var height = source.Height;
+        if (width <= 0 || height <= 0)
         {
-            graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Low;
-            graphics.DrawImage(source, new Rectangle(0, 0, sampled.Width, sampled.Height));
+            Array.Clear(destination);
+            return;
         }
 
-        var bounds = new Rectangle(0, 0, sampled.Width, sampled.Height);
-        var data = sampled.LockBits(bounds, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        var pixelFormat = source.PixelFormat;
+        var bytesPerPixel = pixelFormat switch
+        {
+            PixelFormat.Format24bppRgb => 3,
+            PixelFormat.Format32bppRgb or PixelFormat.Format32bppArgb or PixelFormat.Format32bppPArgb => 4,
+            _ => 0
+        };
+
+        using var converted = bytesPerPixel == 0
+            ? source.Clone(new Rectangle(0, 0, width, height), PixelFormat.Format32bppArgb)
+            : null;
+        var target = converted ?? source;
+        if (bytesPerPixel == 0)
+        {
+            pixelFormat = PixelFormat.Format32bppArgb;
+            bytesPerPixel = 4;
+        }
+
+        var bounds = new Rectangle(0, 0, width, height);
+        var data = target.LockBits(bounds, ImageLockMode.ReadOnly, pixelFormat);
         try
         {
-            var bytes = new byte[Math.Abs(data.Stride) * sampled.Height];
-            Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
-            var signature = new byte[SignatureWidth * SignatureHeight];
-            for (var y = 0; y < SignatureHeight; y++)
+            var stride = data.Stride;
+            var absStride = Math.Abs(stride);
+            var rowBytes = width * bytesPerPixel;
+            if (_rowScratch.Length < rowBytes)
             {
-                for (var x = 0; x < SignatureWidth; x++)
-                {
-                    var sourceIndex = y * data.Stride + x * 4;
-                    var blue = bytes[sourceIndex];
-                    var green = bytes[sourceIndex + 1];
-                    var red = bytes[sourceIndex + 2];
-                    var luminance = (red * 54 + green * 183 + blue * 19) >> 8;
-                    signature[y * SignatureWidth + x] = (byte)(luminance / 8 * 8);
-                }
+                _rowScratch = new byte[Math.Max(rowBytes, absStride)];
             }
 
-            return signature;
+            var rowScratch = _rowScratch;
+            var scan0 = data.Scan0;
+            for (var sy = 0; sy < SignatureHeight; sy++)
+            {
+                var srcY = Math.Min(height - 1, (int)(((sy + 0.5) * height) / SignatureHeight));
+                var rowPtr = IntPtr.Add(scan0, srcY * stride);
+                Marshal.Copy(rowPtr, rowScratch, 0, rowBytes);
+
+                var dstRow = sy * SignatureWidth;
+                for (var sx = 0; sx < SignatureWidth; sx++)
+                {
+                    var srcX = Math.Min(width - 1, (int)(((sx + 0.5) * width) / SignatureWidth));
+                    var offset = srcX * bytesPerPixel;
+                    var blue = rowScratch[offset];
+                    var green = rowScratch[offset + 1];
+                    var red = rowScratch[offset + 2];
+                    var luminance = (red * 54 + green * 183 + blue * 19) >> 8;
+                    destination[dstRow + sx] = (byte)(luminance & ~7);
+                }
+            }
         }
         finally
         {
-            sampled.UnlockBits(data);
+            target.UnlockBits(data);
         }
     }
 }

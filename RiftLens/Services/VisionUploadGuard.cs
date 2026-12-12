@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
@@ -5,7 +6,7 @@ namespace RiftLens.Services;
 
 /// <summary>
 /// Conservative, local-only preflight for a large opaque obstruction covering
-/// the selected crop. It runs before PNG encoding or any Vision network call.
+/// the selected crop. It runs before JPEG encoding or any Vision network call.
 /// Ambiguous frames are allowed; only a dominant, contiguous flat surface is
 /// blocked to avoid suppressing normal game backgrounds.
 /// </summary>
@@ -13,8 +14,11 @@ public static class VisionUploadGuard
 {
     private const int SampleWidth = 64;
     private const int SampleHeight = 32;
+    private const int SampleCount = SampleWidth * SampleHeight;
     private const int TileColumns = 16;
     private const int TileRows = 8;
+    private const int TileCount = TileColumns * TileRows;
+    private const int QuantizedBins = 512; // 8 * 8 * 8
 
     public static VisionUploadDecision Evaluate(Bitmap source)
     {
@@ -23,51 +27,53 @@ public static class VisionUploadGuard
             return new VisionUploadDecision(true, "capture_too_small", 1, 1);
         }
 
-        using var sampled = new Bitmap(SampleWidth, SampleHeight, PixelFormat.Format24bppRgb);
-        using (var graphics = Graphics.FromImage(sampled))
-        {
-            graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Low;
-            graphics.DrawImage(source, new Rectangle(0, 0, sampled.Width, sampled.Height));
-        }
+        Span<ushort> quantized = stackalloc ushort[SampleCount];
+        Span<int> bins = stackalloc int[QuantizedBins];
+        bins.Clear();
+        SampleQuantizedPixels(source, quantized, bins);
 
-        var pixels = ReadPixels(sampled);
-        var bins = new Dictionary<int, int>();
-        foreach (var pixel in pixels)
+        var dominantKey = 0;
+        var dominantValue = 0;
+        for (var bin = 0; bin < QuantizedBins; bin++)
         {
-            var bin = Quantize(pixel.Red, pixel.Green, pixel.Blue);
-            bins.TryGetValue(bin, out var count);
-            bins[bin] = count + 1;
+            var count = bins[bin];
+            if (count > dominantValue)
+            {
+                dominantValue = count;
+                dominantKey = bin;
+            }
         }
-        var dominant = bins.MaxBy(pair => pair.Value);
-        var dominantRatio = dominant.Value / (double)pixels.Length;
+        var dominantRatio = dominantValue / (double)SampleCount;
 
-        var flatTiles = new bool[TileColumns * TileRows];
+        Span<bool> flatTiles = stackalloc bool[TileCount];
         var tileWidth = SampleWidth / TileColumns;
         var tileHeight = SampleHeight / TileRows;
+        var tilePixels = tileWidth * tileHeight;
+        var flatThreshold = (int)Math.Ceiling(tilePixels * 0.48);
         for (var tileY = 0; tileY < TileRows; tileY++)
         {
             for (var tileX = 0; tileX < TileColumns; tileX++)
             {
                 var matching = 0;
-                var total = 0;
-                for (var y = tileY * tileHeight; y < (tileY + 1) * tileHeight; y++)
+                var yEnd = (tileY + 1) * tileHeight;
+                var xEnd = (tileX + 1) * tileWidth;
+                for (var y = tileY * tileHeight; y < yEnd; y++)
                 {
-                    for (var x = tileX * tileWidth; x < (tileX + 1) * tileWidth; x++)
+                    var rowOffset = y * SampleWidth;
+                    for (var x = tileX * tileWidth; x < xEnd; x++)
                     {
-                        total++;
-                        var pixel = pixels[y * SampleWidth + x];
-                        if (Quantize(pixel.Red, pixel.Green, pixel.Blue) == dominant.Key)
+                        if (quantized[rowOffset + x] == dominantKey)
                         {
                             matching++;
                         }
                     }
                 }
-                flatTiles[tileY * TileColumns + tileX] = matching / (double)total >= 0.48;
+                flatTiles[tileY * TileColumns + tileX] = matching >= flatThreshold;
             }
         }
 
         var largestComponent = LargestComponent(flatTiles);
-        var componentRatio = largestComponent.Count / (double)flatTiles.Length;
+        var componentRatio = largestComponent.Count / (double)TileCount;
         var wideEnough = largestComponent.Width >= Math.Ceiling(TileColumns * 0.58);
         var tallEnough = largestComponent.Height >= Math.Ceiling(TileRows * 0.50);
         var shouldBlock = dominantRatio >= 0.68
@@ -81,43 +87,72 @@ public static class VisionUploadGuard
             componentRatio);
     }
 
-    private static Pixel[] ReadPixels(Bitmap bitmap)
+    private static void SampleQuantizedPixels(
+        Bitmap source,
+        Span<ushort> quantized,
+        Span<int> bins)
     {
-        var data = bitmap.LockBits(
-            new Rectangle(Point.Empty, bitmap.Size),
+        var width = source.Width;
+        var height = source.Height;
+        var pixelFormat = source.PixelFormat;
+        var bytesPerPixel = pixelFormat switch
+        {
+            PixelFormat.Format24bppRgb => 3,
+            PixelFormat.Format32bppRgb or PixelFormat.Format32bppArgb or PixelFormat.Format32bppPArgb => 4,
+            _ => 0
+        };
+
+        using var converted = bytesPerPixel == 0
+            ? source.Clone(new Rectangle(0, 0, width, height), PixelFormat.Format24bppRgb)
+            : null;
+        var target = converted ?? source;
+        if (bytesPerPixel == 0)
+        {
+            pixelFormat = PixelFormat.Format24bppRgb;
+            bytesPerPixel = 3;
+        }
+
+        var data = target.LockBits(
+            new Rectangle(Point.Empty, target.Size),
             ImageLockMode.ReadOnly,
-            PixelFormat.Format24bppRgb);
+            pixelFormat);
+        var rowBytes = width * bytesPerPixel;
+        var rowScratch = ArrayPool<byte>.Shared.Rent(rowBytes);
         try
         {
-            var stride = Math.Abs(data.Stride);
-            var bytes = new byte[stride * bitmap.Height];
-            Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
-            var pixels = new Pixel[bitmap.Width * bitmap.Height];
-            for (var y = 0; y < bitmap.Height; y++)
+            var stride = data.Stride;
+            var scan0 = data.Scan0;
+            for (var sy = 0; sy < SampleHeight; sy++)
             {
-                for (var x = 0; x < bitmap.Width; x++)
+                var srcY = Math.Min(height - 1, (int)(((sy + 0.5) * height) / SampleHeight));
+                Marshal.Copy(IntPtr.Add(scan0, srcY * stride), rowScratch, 0, rowBytes);
+                var dstRow = sy * SampleWidth;
+                for (var sx = 0; sx < SampleWidth; sx++)
                 {
-                    var offset = y * stride + x * 3;
-                    pixels[y * bitmap.Width + x] = new Pixel(
-                        bytes[offset + 2],
-                        bytes[offset + 1],
-                        bytes[offset]);
+                    var srcX = Math.Min(width - 1, (int)(((sx + 0.5) * width) / SampleWidth));
+                    var offset = srcX * bytesPerPixel;
+                    var bin = ((rowScratch[offset + 2] >> 5) << 6)
+                        | ((rowScratch[offset + 1] >> 5) << 3)
+                        | (rowScratch[offset] >> 5);
+                    quantized[dstRow + sx] = (ushort)bin;
+                    bins[bin]++;
                 }
             }
-            return pixels;
         }
         finally
         {
-            bitmap.UnlockBits(data);
+            ArrayPool<byte>.Shared.Return(rowScratch);
+            target.UnlockBits(data);
         }
     }
 
-    private static Component LargestComponent(bool[] mask)
+    private static Component LargestComponent(ReadOnlySpan<bool> mask)
     {
-        var visited = new bool[mask.Length];
-        var queue = new int[mask.Length];
+        Span<bool> visited = stackalloc bool[TileCount];
+        Span<int> queue = stackalloc int[TileCount];
+        visited.Clear();
         var best = new Component(0, 0, 0);
-        for (var start = 0; start < mask.Length; start++)
+        for (var start = 0; start < TileCount; start++)
         {
             if (!mask[start] || visited[start]) continue;
             var head = 0;
@@ -135,33 +170,38 @@ public static class VisionUploadGuard
                 var x = index % TileColumns;
                 var y = index / TileColumns;
                 count++;
-                minX = Math.Min(minX, x);
-                maxX = Math.Max(maxX, x);
-                minY = Math.Min(minY, y);
-                maxY = Math.Max(maxY, y);
-                Visit(index - 1, x > 0);
-                Visit(index + 1, x + 1 < TileColumns);
-                Visit(index - TileColumns, y > 0);
-                Visit(index + TileColumns, y + 1 < TileRows);
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+                if (x > 0 && mask[index - 1] && !visited[index - 1])
+                {
+                    visited[index - 1] = true;
+                    queue[tail++] = index - 1;
+                }
+                if (x + 1 < TileColumns && mask[index + 1] && !visited[index + 1])
+                {
+                    visited[index + 1] = true;
+                    queue[tail++] = index + 1;
+                }
+                if (y > 0 && mask[index - TileColumns] && !visited[index - TileColumns])
+                {
+                    visited[index - TileColumns] = true;
+                    queue[tail++] = index - TileColumns;
+                }
+                if (y + 1 < TileRows && mask[index + TileColumns] && !visited[index + TileColumns])
+                {
+                    visited[index + TileColumns] = true;
+                    queue[tail++] = index + TileColumns;
+                }
             }
 
             var component = new Component(count, maxX - minX + 1, maxY - minY + 1);
             if (component.Count > best.Count) best = component;
-
-            void Visit(int index, bool inBounds)
-            {
-                if (!inBounds || visited[index] || !mask[index]) return;
-                visited[index] = true;
-                queue[tail++] = index;
-            }
         }
         return best;
     }
 
-    private static int Quantize(byte red, byte green, byte blue) =>
-        (red >> 5) << 6 | (green >> 5) << 3 | blue >> 5;
-
-    private readonly record struct Pixel(byte Red, byte Green, byte Blue);
     private readonly record struct Component(int Count, int Width, int Height);
 }
 
