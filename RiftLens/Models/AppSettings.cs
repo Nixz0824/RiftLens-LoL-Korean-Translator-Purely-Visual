@@ -14,6 +14,12 @@ public enum RecognitionPipelineMode
     DeepSeekVisionExperimental
 }
 
+public enum TranslationProviderMode
+{
+    BuiltInLocal,
+    CustomApi
+}
+
 public enum OutputMode
 {
     OverlayOnly,
@@ -149,7 +155,7 @@ public sealed class ScreenRegion
 
 public sealed class AppSettings
 {
-    public int SchemaVersion { get; set; } = 12;
+    public int SchemaVersion { get; set; } = 13;
     public AppLanguage Language { get; set; } = AppLanguage.Chinese;
     public ScreenRegion CaptureRegion { get; set; } = new();
     public ScreenRegion DisplayRegion { get; set; } = new();
@@ -157,9 +163,12 @@ public sealed class AppSettings
     public double ChangeThreshold { get; set; } = 0.035;
     public int StabilizationDelayMs { get; set; } = 180;
     public int OcrScale { get; set; } = 3;
+    public TranslationProviderMode TranslationMode { get; set; } = TranslationProviderMode.BuiltInLocal;
     public string ApiBaseUrl { get; set; } = "https://api.deepseek.com";
     public string ApiModel { get; set; } = "deepseek-v4-flash";
     public string VisionApiModel { get; set; } = DeepSeekVisionOcrService.ModelName;
+    public string VoicePreset { get; set; } = EdgeNeuralSpeechClient.DefaultChineseVoice;
+    public bool UrgentAudioCueEnabled { get; set; } = true;
     public string CustomTtsBaseUrl { get; set; } = string.Empty;
     public string CustomTtsModel { get; set; } = OpenAiCompatibleSpeechClient.DefaultModel;
     public string CustomTtsVoice { get; set; } = string.Empty;

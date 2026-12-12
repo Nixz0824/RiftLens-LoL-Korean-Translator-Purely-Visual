@@ -128,6 +128,26 @@ public sealed class HeroDictionary
             .ToArray();
     }
 
+    public IReadOnlyList<HeroEntry> FindMatches(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return Array.Empty<HeroEntry>();
+        }
+
+        List<HeroEntry>? matches = null;
+        foreach (var entry in _entries)
+        {
+            if (entry.KoreanName.Length >= 2
+                && text.Contains(entry.KoreanName, StringComparison.Ordinal))
+            {
+                matches ??= new List<HeroEntry>();
+                matches.Add(entry);
+            }
+        }
+        return matches ?? (IReadOnlyList<HeroEntry>)Array.Empty<HeroEntry>();
+    }
+
     public string? FindOfficialHeroId(string? heroToken)
     {
         if (string.IsNullOrWhiteSpace(heroToken))

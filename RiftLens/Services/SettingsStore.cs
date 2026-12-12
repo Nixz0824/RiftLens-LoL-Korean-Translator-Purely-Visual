@@ -132,6 +132,15 @@ public sealed class SettingsStore
                 settings.GlobalHotkeysEnabled = true;
                 settings.SchemaVersion = 12;
             }
+            if (settings.SchemaVersion < 13)
+            {
+                // v13 introduces zero-key default local translation mode alongside
+                // custom API mode, multi-voice natural presets, and soft urgent cues.
+                settings.TranslationMode = TranslationProviderMode.BuiltInLocal;
+                settings.VoicePreset = EdgeNeuralSpeechClient.DefaultChineseVoice;
+                settings.UrgentAudioCueEnabled = true;
+                settings.SchemaVersion = 13;
+            }
             settings.CaptureRegion ??= new ScreenRegion();
             settings.DisplayRegion ??= new ScreenRegion();
             settings.Presets ??= new List<CapturePreset>();
@@ -156,6 +165,14 @@ public sealed class SettingsStore
             if (!Enum.IsDefined(settings.RecognitionMode))
             {
                 settings.RecognitionMode = RecognitionPipelineMode.LocalOcr;
+            }
+            if (!Enum.IsDefined(settings.TranslationMode))
+            {
+                settings.TranslationMode = TranslationProviderMode.BuiltInLocal;
+            }
+            if (string.IsNullOrWhiteSpace(settings.VoicePreset))
+            {
+                settings.VoicePreset = EdgeNeuralSpeechClient.DefaultChineseVoice;
             }
             var supportedPalettes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
