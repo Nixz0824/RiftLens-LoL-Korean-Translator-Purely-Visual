@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -45,14 +46,24 @@ public sealed class OpenAiCompatibleTranslationService : ITranslationService, ID
         displayLines({id:string, translation:string}[]), toxicityFiltered(bool)。
         """;
 
+    private const int ShortLineCacheMaxLength = 48;
+    private const int ShortLineCacheCapacity = 128;
+
     private readonly HttpClient _httpClient;
     private readonly string _model;
     private readonly bool _isDeepSeek;
+    private readonly LruCache<ShortTranslationKey, CachedShortTranslation> _shortLineCache = new(ShortLineCacheCapacity);
     private int _omitOptionalParameters;
 
     public OpenAiCompatibleTranslationService(string baseUrl, string model, string apiKey, HttpMessageHandler? handler = null)
     {
-        _httpClient = handler is null ? new HttpClient() : new HttpClient(handler, true);
+        _httpClient = handler is null
+            ? new HttpClient(new SocketsHttpHandler
+            {
+                AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+            }, true)
+            : new HttpClient(handler, true);
         _httpClient.Timeout = TimeSpan.FromSeconds(8);
         _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
@@ -77,6 +88,20 @@ public sealed class OpenAiCompatibleTranslationService : ITranslationService, ID
     {
         if (request.Lines.Count is < 1 or > PlayerTurnAggregator.MaximumLines)
             throw new ArgumentException("A translation request must contain 1–8 lines.", nameof(request));
+
+        ShortTranslationKey? cacheKey = TryBuildShortCacheKey(request);
+        if (cacheKey is not null && _shortLineCache.TryGet(cacheKey.Value, out var cached))
+        {
+            var cachedResult = new TranslationResult
+            {
+                DisplayLines = new List<string> { cached.Translation },
+                ToxicityFiltered = cached.ToxicityFiltered,
+                RawText = request.Lines[0]
+            };
+            LocalSpeechPlanner.Apply(cachedResult, request);
+            return cachedResult;
+        }
+
         var lineIds = Enumerable.Range(1, request.Lines.Count).Select(index => $"line-{index}").ToArray();
         var userPayload = JsonSerializer.Serialize(new
         {
@@ -174,10 +199,56 @@ public sealed class OpenAiCompatibleTranslationService : ITranslationService, ID
             ToxicityFiltered = toxicity.GetBoolean()
         };
 
+        if (cacheKey is not null && result.DisplayLines.Count == 1)
+        {
+            _shortLineCache.Set(cacheKey.Value, new CachedShortTranslation(
+                result.DisplayLines[0],
+                result.ToxicityFiltered));
+        }
+
         result.RawText = string.Join("\n", request.Lines);
         LocalSpeechPlanner.Apply(result, request);
         return result;
     }
+
+    private ShortTranslationKey? TryBuildShortCacheKey(TranslationRequest request)
+    {
+        if (request.Lines.Count != 1)
+        {
+            return null;
+        }
+
+        var line = request.Lines[0].Trim();
+        if (line.Length == 0 || line.Length > ShortLineCacheMaxLength)
+        {
+            return null;
+        }
+
+        var heroKey = request.Heroes.Count == 0
+            ? string.Empty
+            : string.Join(",", request.Heroes
+                .Select(h => $"{h.Id}:{h.SpokenName}")
+                .OrderBy(s => s, StringComparer.Ordinal));
+        return new ShortTranslationKey(
+            _model,
+            request.Language,
+            request.FilterLevel,
+            request.KeepEmotion,
+            heroKey,
+            line);
+    }
+
+    private readonly record struct ShortTranslationKey(
+        string Model,
+        AppLanguage Language,
+        SpeechFilterLevel FilterLevel,
+        bool KeepEmotion,
+        string HeroSignature,
+        string Line);
+
+    private readonly record struct CachedShortTranslation(
+        string Translation,
+        bool ToxicityFiltered);
 
     public void Dispose() => _httpClient.Dispose();
 

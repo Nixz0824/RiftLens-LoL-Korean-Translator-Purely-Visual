@@ -10,11 +10,18 @@ public sealed class NaturalSpeechService : IDisposable
     public const string NeuralVoiceName = "zh-CN-XiaoxiaoNeural（晓晓）";
     public const string EnglishNeuralVoiceName = "en-US-JennyNeural (Jenny)";
 
+    private const int AudioCacheMaxEntries = 64;
+    private const long AudioCacheMaxBytes = 6 * 1024 * 1024;
+
     private readonly BlockingCollection<SpeechItem> _queue = new(3);
     private readonly object _queueMutationGate = new();
     private readonly Thread _worker;
     private readonly object _activeGate = new();
-    private readonly ISpeechSynthesizer _neuralClient;
+    private readonly LruCache<AudioCacheKey, byte[]> _audioCache = new(
+        AudioCacheMaxEntries,
+        AudioCacheMaxBytes,
+        static bytes => bytes.Length);
+    private ISpeechSynthesizer _neuralClient;
     private WaveOutEvent? _currentPlayer;
     private CancellationTokenSource? _currentSynthesis;
     private int _purgeRequested;
@@ -55,6 +62,24 @@ public sealed class NaturalSpeechService : IDisposable
     public void SetOutputDevice(int deviceNumber)
     {
         Volatile.Write(ref _outputDeviceNumber, deviceNumber < 0 ? -1 : deviceNumber);
+    }
+
+    public void ConfigureSynthesizer(ISpeechSynthesizer? synthesizer)
+    {
+        var next = synthesizer ?? new EdgeNeuralSpeechClient();
+        ISpeechSynthesizer? previous;
+        lock (_activeGate)
+        {
+            previous = _neuralClient;
+            _neuralClient = next;
+            _onlineDisabledUntil = DateTimeOffset.MinValue;
+            _neuralReported = false;
+        }
+        _audioCache.Clear();
+        if (!ReferenceEquals(previous, next) && previous is IDisposable disposable)
+        {
+            disposable.Dispose();
+        }
     }
 
     public NaturalSpeechService(ISpeechSynthesizer? synthesizer = null)
@@ -225,9 +250,7 @@ public sealed class NaturalSpeechService : IDisposable
                 {
                     Interlocked.Exchange(ref _purgeRequested, 0);
                     var neuralRequested = item.PreferNeural;
-                    var spoken = neuralRequested
-                        && DateTimeOffset.UtcNow >= _onlineDisabledUntil
-                        && TrySpeakNeural(item);
+                    var spoken = neuralRequested && TrySpeakNeural(item);
                     if (spoken || Interlocked.Exchange(ref _purgeRequested, 0) == 1)
                     {
                         continue;
@@ -313,17 +336,29 @@ public sealed class NaturalSpeechService : IDisposable
             var remaining = item.Lifetime.Remaining;
             deadlineLimited = remaining <= TimeSpan.FromSeconds(7);
             timeout.CancelAfter(deadlineLimited ? remaining : TimeSpan.FromSeconds(7));
-            lock (_activeGate)
+            var ratePercent = item.Rate * 8;
+            var cacheKey = new AudioCacheKey(item.Text, ratePercent, item.Language);
+            var fromCache = _audioCache.TryGet(cacheKey, out var audio);
+            if (!fromCache)
             {
-                _currentSynthesis = timeout;
-            }
-            var audio = _neuralClient
-                .SynthesizeAsync(item.Text, item.Rate * 8, item.Language, timeout.Token)
-                .GetAwaiter()
-                .GetResult();
-            lock (_activeGate)
-            {
-                _currentSynthesis = null;
+                if (DateTimeOffset.UtcNow < _onlineDisabledUntil)
+                {
+                    return false;
+                }
+                ISpeechSynthesizer client;
+                lock (_activeGate)
+                {
+                    client = _neuralClient;
+                    _currentSynthesis = timeout;
+                }
+                audio = client
+                    .SynthesizeAsync(item.Text, ratePercent, item.Language, timeout.Token)
+                    .GetAwaiter()
+                    .GetResult();
+                lock (_activeGate)
+                {
+                    _currentSynthesis = null;
+                }
             }
 
             if (Interlocked.Exchange(ref _purgeRequested, 0) == 1)
@@ -343,6 +378,10 @@ public sealed class NaturalSpeechService : IDisposable
             }
 
             PlayMp3(audio, item);
+            if (!fromCache && audio.Length > 0 && item.Text.Length <= 80)
+            {
+                _audioCache.Set(cacheKey, audio);
+            }
             _fallbackReported = false;
             return true;
         }
@@ -579,6 +618,8 @@ public sealed class NaturalSpeechService : IDisposable
         {
         }
     }
+
+    private readonly record struct AudioCacheKey(string Text, int RatePercent, AppLanguage Language);
 
     private sealed record SpeechItem(
         string Text,

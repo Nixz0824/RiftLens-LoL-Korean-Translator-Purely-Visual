@@ -17,6 +17,7 @@ public sealed class MainForm : Form
     private readonly TranslationOverlayForm _overlay = new();
     private readonly OverlayControlForm _overlayControl = new();
     private readonly NaturalSpeechService _speech = new();
+    private readonly GlobalHotkeyManager _hotkeys = new();
     private readonly DiagnosticSessionRecorder _diagnostics = new();
     private readonly System.Windows.Forms.Timer _volumeSaveTimer = new() { Interval = 500 };
     private readonly SemaphoreSlim _historySaveLock = new(1, 1);
@@ -167,6 +168,15 @@ public sealed class MainForm : Form
                 break;
             case SpatialAction.ApiEndpointChanged when value is ApiEndpointUpdate endpoint:
                 await SaveApiEndpointAsync(endpoint);
+                break;
+            case SpatialAction.TtsEndpointChanged when value is TtsEndpointUpdate ttsEndpoint:
+                await SaveTtsEndpointAsync(ttsEndpoint);
+                break;
+            case SpatialAction.GlobalHotkeysChanged when value is bool hotkeysEnabled:
+                _settings.GlobalHotkeysEnabled = hotkeysEnabled;
+                _workspace.GlobalHotkeysEnabled = hotkeysEnabled;
+                UpdateGlobalHotkeys();
+                await _settingsStore.SaveAsync(_settings);
                 break;
             case SpatialAction.ShowApiHelp:
                 SetStatus(L(
@@ -442,6 +452,8 @@ public sealed class MainForm : Form
             _settings.Presets = CapturePreset.CreateDefaults();
         }
         _speech.SetOutputDevice(_settings.OutputDeviceIndex);
+        ConfigureCustomSpeechClientIfNeeded();
+        UpdateGlobalHotkeys();
         _workspace.OutputDevices = NaturalSpeechService.GetOutputDevices();
         _overlayControl.SetTheme(_settings.InterfacePalette, _settings.CustomThemeColor);
         _overlayControl.SetPreferredPosition(_settings.FloatingControlX, _settings.FloatingControlY);
@@ -703,7 +715,7 @@ public sealed class MainForm : Form
                 _settings.ApiModel,
                 key!);
             IVisionOcrService? visionOcr = visionMode
-                ? new DeepSeekVisionOcrService(_settings.ApiBaseUrl, key!)
+                ? new DeepSeekVisionOcrService(_settings.ApiBaseUrl, key!, model: _settings.VisionApiModel)
                 : null;
             _coordinator = new CaptureCoordinator(
                 _settings,
@@ -824,7 +836,7 @@ public sealed class MainForm : Form
                     SetStatus(L("请先安全保存 API Key。", "Securely save an API key first."));
                     return;
                 }
-                visionOcr = new DeepSeekVisionOcrService(_settings.ApiBaseUrl, key);
+                visionOcr = new DeepSeekVisionOcrService(_settings.ApiBaseUrl, key, model: _settings.VisionApiModel);
             }
             await using var coordinator = new CaptureCoordinator(
                 _settings,
@@ -1167,7 +1179,8 @@ public sealed class MainForm : Form
             ? _settings.CaptureRegion.ToString()
             : L("尚未框选需要识别的文字区域", "No text recognition region selected");
         _workspace.ApiBaseUrl = _settings.ApiBaseUrl;
-        _workspace.ModelName = visionMode ? DeepSeekVisionOcrService.ModelName : _settings.ApiModel;
+        _workspace.ModelName = _settings.ApiModel;
+        _workspace.VisionModelName = _settings.VisionApiModel;
         _workspace.RecognitionMode = (int)_settings.RecognitionMode;
         _workspace.VisionPrivacyConsent = _settings.VisionPrivacyConsent;
         _workspace.AppVersion = DisplayVersion;
@@ -1270,11 +1283,89 @@ public sealed class MainForm : Form
 
         _settings.ApiBaseUrl = baseUrl;
         _settings.ApiModel = model;
+        if (!string.IsNullOrWhiteSpace(endpoint.VisionModel))
+        {
+            _settings.VisionApiModel = endpoint.VisionModel.Trim();
+        }
         await _settingsStore.SaveAsync(_settings);
         UpdateReadiness();
         SetStatus(L(
             $"已更新翻译端点与模型（{model}）；下次开始翻译时生效。",
             $"Updated API endpoint and model ({model}). Applies on next start."));
+    }
+
+    private async Task SaveTtsEndpointAsync(TtsEndpointUpdate endpoint)
+    {
+        var baseUrl = endpoint.BaseUrl.Trim();
+        var model = string.IsNullOrWhiteSpace(endpoint.Model)
+            ? OpenAiCompatibleSpeechClient.DefaultModel
+            : endpoint.Model.Trim();
+        var voice = endpoint.Voice.Trim();
+        if (!string.IsNullOrWhiteSpace(baseUrl)
+            && (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var parsed)
+                || parsed.Scheme is not ("https" or "http")))
+        {
+            SetStatus(L(
+                "语音接口地址格式不正确，请填写完整的 http/https 地址，或留空恢复默认语音。",
+                "Invalid TTS base URL. Enter a full HTTP/HTTPS URL or leave blank for default neural voice."));
+            UpdateReadiness();
+            return;
+        }
+
+        _settings.CustomTtsBaseUrl = baseUrl;
+        _settings.CustomTtsModel = model;
+        _settings.CustomTtsVoice = voice;
+        ConfigureCustomSpeechClientIfNeeded();
+        await _settingsStore.SaveAsync(_settings);
+        _workspace.ApplySettings(_settings, _settings.MinimizeAfterStart);
+        SetStatus(string.IsNullOrWhiteSpace(baseUrl)
+            ? L("已恢复默认晓晓神经语音。", "Restored default neural voice.")
+            : L($"已切换到自定义语音端点（{model}）。", $"Switched to custom TTS endpoint ({model})."));
+    }
+
+    private void UpdateGlobalHotkeys()
+    {
+        if (IsHandleCreated && !IsDisposed)
+        {
+            _hotkeys.UpdateRegistration(Handle, _settings.GlobalHotkeysEnabled);
+        }
+    }
+
+    private void ToggleSpeechMuteFromHotkey()
+    {
+        var muted = _settings.OutputMode == OutputMode.OverlayOnly;
+        _settings.OutputMode = muted ? OutputMode.OverlayAndVoice : OutputMode.OverlayOnly;
+        if (!muted)
+        {
+            _speech.Clear();
+        }
+        _workspace.AutoSpeech = _settings.OutputMode != OutputMode.OverlayOnly;
+        _workspace.OutputModeIndex = (int)_settings.OutputMode;
+        _workspace.Invalidate();
+        SetStatus(_settings.OutputMode == OutputMode.OverlayOnly
+            ? L("快捷键已静音语音播报（Ctrl+Shift+M）。", "Speech muted via hotkey (Ctrl+Shift+M).")
+            : L("快捷键已恢复语音播报（Ctrl+Shift+M）。", "Speech unmuted via hotkey (Ctrl+Shift+M)."));
+        _ = _settingsStore.SaveAsync(_settings);
+    }
+
+    private void ConfigureCustomSpeechClientIfNeeded()
+    {
+        var ttsUrl = _settings.CustomTtsBaseUrl?.Trim() ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(ttsUrl)
+            && Uri.TryCreate(ttsUrl, UriKind.Absolute, out var uri)
+            && uri.Scheme is ("https" or "http"))
+        {
+            var apiKey = _credentialStore.ReadApiKey();
+            _speech.ConfigureSynthesizer(new OpenAiCompatibleSpeechClient(
+                ttsUrl,
+                apiKey,
+                _settings.CustomTtsModel,
+                _settings.CustomTtsVoice));
+        }
+        else
+        {
+            _speech.ConfigureSynthesizer(null);
+        }
     }
 
     private async Task SaveApiKeyAsync()
@@ -1398,7 +1489,7 @@ public sealed class MainForm : Form
         get
         {
             var version = typeof(MainForm).Assembly.GetName().Version;
-            return version is null ? "2.3.0" : version.ToString(3);
+            return version is null ? "2.4.0" : version.ToString(3);
         }
     }
 
@@ -1415,8 +1506,29 @@ public sealed class MainForm : Form
             workingArea.Top + Math.Max(0, (workingArea.Height - Height) / 2));
     }
 
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        UpdateGlobalHotkeys();
+    }
+
     protected override void WndProc(ref Message message)
     {
+        var hotkeyAction = GlobalHotkeyManager.TryMatchMessage(message.Msg, message.WParam);
+        if (hotkeyAction is not null)
+        {
+            if (hotkeyAction == GlobalHotkeyAction.TogglePause)
+            {
+                TogglePause();
+            }
+            else if (hotkeyAction == GlobalHotkeyAction.ToggleMute)
+            {
+                ToggleSpeechMuteFromHotkey();
+            }
+            message.Result = IntPtr.Zero;
+            return;
+        }
+
         if (message.Msg == SingleInstance.WmShowExisting)
         {
             ShowMainWindow();
@@ -1496,6 +1608,7 @@ public sealed class MainForm : Form
         await StopEvaluationRecordingAsync(showCompletionDialog: false);
         if (savePendingVolume) await _settingsStore.SaveAsync(_settings);
         await _settingsStore.FlushAsync();
+        _hotkeys.Dispose();
         _speech.Dispose();
         _ocr.Dispose();
         _volumeSaveTimer.Dispose();

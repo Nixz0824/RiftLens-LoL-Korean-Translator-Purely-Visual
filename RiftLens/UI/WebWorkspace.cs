@@ -51,11 +51,16 @@ internal sealed class WebWorkspace : UserControl
     public string RegionSummary { get; set; } = "尚未框选需要识别的文字区域";
     public string ApiBaseUrl { get; set; } = "https://api.deepseek.com";
     public string ModelName { get; set; } = "deepseek-v4-flash";
+    public string VisionModelName { get; set; } = DeepSeekVisionOcrService.ModelName;
+    public string CustomTtsBaseUrl { get; set; } = string.Empty;
+    public string CustomTtsModel { get; set; } = OpenAiCompatibleSpeechClient.DefaultModel;
+    public string CustomTtsVoice { get; set; } = string.Empty;
+    public bool GlobalHotkeysEnabled { get; set; } = true;
     public string RecentOriginal { get; set; } = string.Empty;
     public string RecentTranslation { get; set; } = string.Empty;
     public string RecentMeta { get; set; } = string.Empty;
     public string RecentSilenceReason { get; set; } = string.Empty;
-    public string AppVersion { get; set; } = "2.3.0";
+    public string AppVersion { get; set; } = "2.4.0";
     public int ActivePresetIndex { get; set; } = -1;
     public IReadOnlyList<string> PresetNames { get; set; } = Array.Empty<string>();
     public int Volume { get; set; } = 65;
@@ -150,6 +155,11 @@ internal sealed class WebWorkspace : UserControl
         OverlayPlacementIndex = (int)settings.OverlayPlacement;
         ApiBaseUrl = settings.ApiBaseUrl;
         ModelName = settings.ApiModel;
+        VisionModelName = settings.VisionApiModel;
+        CustomTtsBaseUrl = settings.CustomTtsBaseUrl;
+        CustomTtsModel = settings.CustomTtsModel;
+        CustomTtsVoice = settings.CustomTtsVoice;
+        GlobalHotkeysEnabled = settings.GlobalHotkeysEnabled;
         Language = settings.Language == AppLanguage.English ? "en-US" : "zh-CN";
         OnboardingCompleted = settings.OnboardingCompleted;
         InterfacePalette = settings.InterfacePalette;
@@ -339,6 +349,8 @@ internal sealed class WebWorkspace : UserControl
             "testOcr" => SpatialAction.TestOcr,
             "saveApiKey" => SpatialAction.SaveApiKey,
             "apiEndpointChanged" => SpatialAction.ApiEndpointChanged,
+            "ttsEndpointChanged" => SpatialAction.TtsEndpointChanged,
+            "globalHotkeysChanged" => SpatialAction.GlobalHotkeysChanged,
             "showApiHelp" => SpatialAction.ShowApiHelp,
             "clearHistory" => SpatialAction.ClearHistory,
             "exportDiagnostics" => SpatialAction.ExportDiagnostics,
@@ -394,6 +406,7 @@ internal sealed class WebWorkspace : UserControl
         {
             "navigate" => ReadPage(message.Payload),
             "apiEndpointChanged" => ReadApiEndpoint(message.Payload),
+            "ttsEndpointChanged" => ReadTtsEndpoint(message.Payload),
             "volumeChanged" or "speechRateChanged" or "outputDeviceChanged" or "speechFilterChanged"
                 or "outputModeChanged" or "systemFilterChanged" or "overlayOpacityChanged"
                 or "overlayPlacementChanged" or "applyPreset" or "speechPresetChanged"
@@ -404,7 +417,7 @@ internal sealed class WebWorkspace : UserControl
                 or "clientRemindersChanged" or "otherSystemEventsChanged" or "keepEmotionChanged"
                 or "floatingButtonChanged" or "lowUsageChanged" or "minimizeAfterStartChanged"
                 or "closeToTrayChanged" or "onboardingCompleted" or "saveTranslationHistoryChanged"
-                or "visionPrivacyConsentChanged" => ReadBool(message.Payload),
+                or "visionPrivacyConsentChanged" or "globalHotkeysChanged" => ReadBool(message.Payload),
             "languageChanged" or "interfacePaletteChanged" or "customThemeColorChanged" => ReadString(message.Payload),
             _ => null
         };
@@ -444,6 +457,11 @@ internal sealed class WebWorkspace : UserControl
                 regionSummary = RegionSummary,
                 apiBaseUrl = ApiBaseUrl,
                 modelName = ModelName,
+                visionModelName = VisionModelName,
+                customTtsBaseUrl = CustomTtsBaseUrl,
+                customTtsModel = CustomTtsModel,
+                customTtsVoice = CustomTtsVoice,
+                globalHotkeysEnabled = GlobalHotkeysEnabled,
                 recentOriginal = RecentOriginal,
                 recentTranslation = RecentTranslation,
                 recentMeta = RecentMeta,
@@ -592,7 +610,20 @@ internal sealed class WebWorkspace : UserControl
         }
         TryGetString(payload, "baseUrl", out var baseUrl);
         TryGetString(payload, "model", out var model);
-        return new ApiEndpointUpdate(baseUrl, model);
+        TryGetString(payload, "visionModel", out var visionModel);
+        return new ApiEndpointUpdate(baseUrl, model, string.IsNullOrWhiteSpace(visionModel) ? null : visionModel);
+    }
+
+    private static TtsEndpointUpdate? ReadTtsEndpoint(JsonElement? payload)
+    {
+        if (payload is not { ValueKind: JsonValueKind.Object })
+        {
+            return null;
+        }
+        TryGetString(payload, "baseUrl", out var baseUrl);
+        TryGetString(payload, "model", out var model);
+        TryGetString(payload, "voice", out var voice);
+        return new TtsEndpointUpdate(baseUrl, model, voice);
     }
 
     private static int ReadInt(JsonElement? payload) =>

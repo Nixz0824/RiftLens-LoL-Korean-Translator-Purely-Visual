@@ -125,6 +125,13 @@ public sealed class SettingsStore
                 settings.VisionPrivacyConsent = false;
                 settings.SchemaVersion = 11;
             }
+            if (settings.SchemaVersion < 12)
+            {
+                // v12 adds configurable Vision/TTS endpoints and optional in-game
+                // global hotkeys (Ctrl+Shift+P pause, Ctrl+Shift+M mute).
+                settings.GlobalHotkeysEnabled = true;
+                settings.SchemaVersion = 12;
+            }
             settings.CaptureRegion ??= new ScreenRegion();
             settings.DisplayRegion ??= new ScreenRegion();
             settings.Presets ??= new List<CapturePreset>();
@@ -136,6 +143,16 @@ public sealed class SettingsStore
             {
                 settings.ApiModel = "deepseek-v4-flash";
             }
+            if (string.IsNullOrWhiteSpace(settings.VisionApiModel))
+            {
+                settings.VisionApiModel = DeepSeekVisionOcrService.ModelName;
+            }
+            settings.CustomTtsBaseUrl = settings.CustomTtsBaseUrl?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(settings.CustomTtsModel))
+            {
+                settings.CustomTtsModel = OpenAiCompatibleSpeechClient.DefaultModel;
+            }
+            settings.CustomTtsVoice = settings.CustomTtsVoice?.Trim() ?? string.Empty;
             if (!Enum.IsDefined(settings.RecognitionMode))
             {
                 settings.RecognitionMode = RecognitionPipelineMode.LocalOcr;

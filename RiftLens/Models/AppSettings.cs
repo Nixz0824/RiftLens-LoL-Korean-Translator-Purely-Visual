@@ -149,7 +149,7 @@ public sealed class ScreenRegion
 
 public sealed class AppSettings
 {
-    public int SchemaVersion { get; set; } = 11;
+    public int SchemaVersion { get; set; } = 12;
     public AppLanguage Language { get; set; } = AppLanguage.Chinese;
     public ScreenRegion CaptureRegion { get; set; } = new();
     public ScreenRegion DisplayRegion { get; set; } = new();
@@ -159,6 +159,10 @@ public sealed class AppSettings
     public int OcrScale { get; set; } = 3;
     public string ApiBaseUrl { get; set; } = "https://api.deepseek.com";
     public string ApiModel { get; set; } = "deepseek-v4-flash";
+    public string VisionApiModel { get; set; } = DeepSeekVisionOcrService.ModelName;
+    public string CustomTtsBaseUrl { get; set; } = string.Empty;
+    public string CustomTtsModel { get; set; } = OpenAiCompatibleSpeechClient.DefaultModel;
+    public string CustomTtsVoice { get; set; } = string.Empty;
     public bool TranslationEnabled { get; set; } = true;
     public OutputMode OutputMode { get; set; } = OutputMode.OverlayAndVoice;
     public OverlayPlacement OverlayPlacement { get; set; } = OverlayPlacement.Auto;
@@ -188,6 +192,7 @@ public sealed class AppSettings
     public bool SpeakImportantPlayerChat { get; set; } = true;
     public bool SpeakNeutralPlayerChat { get; set; }
     public bool ShowFloatingControl { get; set; } = true;
+    public bool GlobalHotkeysEnabled { get; set; } = true;
     public int? FloatingControlX { get; set; }
     public int? FloatingControlY { get; set; }
     public bool MinimizeAfterStart { get; set; } = true;

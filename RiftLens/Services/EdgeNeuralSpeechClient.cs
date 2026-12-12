@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Globalization;
+using System.Net;
 using System.Net.WebSockets;
 using System.Security;
 using System.Security.Cryptography;
@@ -15,13 +17,35 @@ internal sealed class EdgeNeuralSpeechClient : ISpeechSynthesizer
     private const long TicksPerSecond = 10_000_000;
     private const long TokenWindowTicks = 3_000_000_000;
 
+    // Shared clock-skew correction (seconds) automatically updated if Bing rejects
+    // a request with HTTP 403 due to local Windows clock drift.
+    private static long _clockSkewSeconds;
+
     public async Task<byte[]> SynthesizeAsync(
         string text,
         int ratePercent,
         AppLanguage language,
         CancellationToken cancellationToken)
     {
+        try
+        {
+            return await SynthesizeOnceAsync(text, ratePercent, language, cancellationToken);
+        }
+        catch (WebSocketException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Retry once after clock-skew adjustment or transient handshake failure.
+            return await SynthesizeOnceAsync(text, ratePercent, language, cancellationToken);
+        }
+    }
+
+    private static async Task<byte[]> SynthesizeOnceAsync(
+        string text,
+        int ratePercent,
+        AppLanguage language,
+        CancellationToken cancellationToken)
+    {
         using var socket = new ClientWebSocket();
+        socket.Options.CollectHttpResponseDetails = true;
         socket.Options.SetRequestHeader("Origin", "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold");
         socket.Options.SetRequestHeader(
             "User-Agent",
@@ -36,7 +60,16 @@ internal sealed class EdgeNeuralSpeechClient : ISpeechSynthesizer
             + $"&Sec-MS-GEC={GenerateSecMsGec()}"
             + $"&Sec-MS-GEC-Version={ProtocolVersion}"
             + $"&ConnectionId={connectionId}");
-        await socket.ConnectAsync(uri, cancellationToken);
+
+        try
+        {
+            await socket.ConnectAsync(uri, cancellationToken);
+        }
+        catch (WebSocketException)
+        {
+            TryAdjustClockSkew(socket);
+            throw;
+        }
 
         var timestamp = Timestamp();
         var config =
@@ -75,40 +108,52 @@ internal sealed class EdgeNeuralSpeechClient : ISpeechSynthesizer
             + "</voice></speak>";
         await SendTextAsync(socket, ssml, cancellationToken);
 
-        using var audio = new MemoryStream();
-        var buffer = new byte[32 * 1024];
-        while (socket.State == WebSocketState.Open)
+        using var audio = new MemoryStream(capacity: 16 * 1024);
+        using var message = new MemoryStream(capacity: 16 * 1024);
+        var buffer = ArrayPool<byte>.Shared.Rent(32 * 1024);
+        try
         {
-            using var message = new MemoryStream();
-            WebSocketReceiveResult result;
-            do
+            while (socket.State == WebSocketState.Open)
             {
-                result = await socket.ReceiveAsync(buffer, cancellationToken);
+                message.SetLength(0);
+                ValueWebSocketReceiveResult result;
+                do
+                {
+                    result = await socket.ReceiveAsync(buffer.AsMemory(0, 32 * 1024), cancellationToken);
+                    if (result.MessageType == WebSocketMessageType.Close)
+                    {
+                        break;
+                    }
+                    message.Write(buffer, 0, result.Count);
+                }
+                while (!result.EndOfMessage);
+
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
                     break;
                 }
-                message.Write(buffer, 0, result.Count);
-            }
-            while (!result.EndOfMessage);
 
-            if (result.MessageType == WebSocketMessageType.Close)
-            {
-                break;
-            }
-
-            var payload = message.ToArray();
-            if (result.MessageType == WebSocketMessageType.Text)
-            {
-                var response = Encoding.UTF8.GetString(payload);
-                if (response.Contains("Path:turn.end", StringComparison.OrdinalIgnoreCase))
+                if (!message.TryGetBuffer(out var segment) || segment.Array is null)
                 {
-                    break;
+                    continue;
                 }
-                continue;
-            }
 
-            AppendAudioPayload(payload, audio);
+                if (result.MessageType == WebSocketMessageType.Text)
+                {
+                    var response = Encoding.UTF8.GetString(segment.Array, segment.Offset, segment.Count);
+                    if (response.Contains("Path:turn.end", StringComparison.OrdinalIgnoreCase))
+                    {
+                        break;
+                    }
+                    continue;
+                }
+
+                AppendAudioPayload(segment.Array, segment.Offset, segment.Count, audio);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
         }
 
         if (audio.Length == 0)
@@ -120,24 +165,65 @@ internal sealed class EdgeNeuralSpeechClient : ISpeechSynthesizer
         return audio.ToArray();
     }
 
-    private static void AppendAudioPayload(byte[] payload, Stream destination)
+    internal static void AdjustClockSkewFromServerDate(DateTimeOffset serverUtc, DateTimeOffset localUtc)
     {
-        if (payload.Length < 3)
+        var skew = (long)Math.Round((serverUtc - localUtc).TotalSeconds);
+        Interlocked.Exchange(ref _clockSkewSeconds, skew);
+    }
+
+    internal static string GenerateSecMsGec(DateTimeOffset? utcNowOverride = null)
+    {
+        var baseUtc = utcNowOverride ?? DateTimeOffset.UtcNow;
+        var skew = utcNowOverride is null ? Interlocked.Read(ref _clockSkewSeconds) : 0;
+        var seconds = baseUtc.ToUnixTimeSeconds() + skew + WindowsEpochSeconds;
+        var ticks = seconds * TicksPerSecond;
+        ticks -= ticks % TokenWindowTicks;
+        var material = Encoding.ASCII.GetBytes(ticks.ToString(CultureInfo.InvariantCulture) + TrustedClientToken);
+        return Convert.ToHexString(SHA256.HashData(material));
+    }
+
+    private static void TryAdjustClockSkew(ClientWebSocket socket)
+    {
+        if (socket.HttpStatusCode != HttpStatusCode.Forbidden || socket.HttpResponseHeaders is null)
         {
             return;
         }
-        var headerLength = (payload[0] << 8) | payload[1];
+
+        if (socket.HttpResponseHeaders.TryGetValue("Date", out var values))
+        {
+            foreach (var raw in values)
+            {
+                if (DateTimeOffset.TryParse(
+                        raw,
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                        out var serverUtc))
+                {
+                    AdjustClockSkewFromServerDate(serverUtc, DateTimeOffset.UtcNow);
+                    return;
+                }
+            }
+        }
+    }
+
+    private static void AppendAudioPayload(byte[] payload, int offset, int count, Stream destination)
+    {
+        if (count < 3)
+        {
+            return;
+        }
+        var headerLength = (payload[offset] << 8) | payload[offset + 1];
         var audioOffset = 2 + headerLength;
-        if (audioOffset <= 2 || audioOffset >= payload.Length)
+        if (audioOffset <= 2 || audioOffset >= count)
         {
             return;
         }
-        var header = Encoding.UTF8.GetString(payload, 2, headerLength);
+        var header = Encoding.UTF8.GetString(payload, offset + 2, headerLength);
         if (!header.Contains("Path:audio", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
-        destination.Write(payload, audioOffset, payload.Length - audioOffset);
+        destination.Write(payload, offset + audioOffset, count - audioOffset);
     }
 
     private static async Task SendTextAsync(
@@ -149,37 +235,21 @@ internal sealed class EdgeNeuralSpeechClient : ISpeechSynthesizer
         await socket.SendAsync(bytes, WebSocketMessageType.Text, true, cancellationToken);
     }
 
-    private static string GenerateSecMsGec()
-    {
-        var seconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + WindowsEpochSeconds;
-        var ticks = seconds * TicksPerSecond;
-        ticks -= ticks % TokenWindowTicks;
-        var material = Encoding.ASCII.GetBytes(ticks.ToString(CultureInfo.InvariantCulture) + TrustedClientToken);
-        return Convert.ToHexString(SHA256.HashData(material));
-    }
+    private static string Timestamp() =>
+        DateTime.UtcNow.ToString("ddd MMM dd yyyy HH:mm:ss 'GMT+0000 (Coordinated Universal Time)'", CultureInfo.InvariantCulture);
 
-    private static string NewId() => Guid.NewGuid().ToString("N").ToUpperInvariant();
+    private static string NewId() => Guid.NewGuid().ToString("N");
 
-    private static string Timestamp() => DateTime.UtcNow.ToString(
-        "ddd MMM dd yyyy HH:mm:ss 'GMT+0000 (Coordinated Universal Time)'",
-        CultureInfo.InvariantCulture);
-
-    /// <summary>
-    /// 根据文本中的情绪标点返回推荐 SSML 音高偏移（Hz）。
-    /// 语气的自然度来自晓晓本身对标点的处理，这里做适度增强。
-    /// </summary>
     private static int DetectEmotionalPitch(string text)
     {
-        // 双重标点：强烈疑问/震惊 → 明显升调
-        if (text.Contains("？！") || text.Contains("！？") || text.Contains("!?"))
-            return 18;
-        // 疑问句：升调
-        if (text.EndsWith('？') || text.EndsWith('?'))
-            return 10;
-        // 感叹/紧急：微升调加强语气
-        if (text.Contains('！') || text.Contains('!'))
-            return 8;
-        // 陈述句：持平
+        if (text.Contains('！') || text.EndsWith('!'))
+        {
+            return 4;
+        }
+        if (text.Contains('？') || text.EndsWith('?'))
+        {
+            return 2;
+        }
         return 0;
     }
 }

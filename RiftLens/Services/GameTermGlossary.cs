@@ -13,10 +13,50 @@ namespace RiftLens.Services;
 /// </summary>
 public static partial class GameTermGlossary
 {
-    private static readonly Lazy<GlossaryIndex> Index = new(LoadIndex);
+    private static readonly object ReloadGate = new();
+    private static GlossaryIndex? _index;
 
-    public static string Version => Index.Value.Version;
-    public static int OfficialTermCount => Index.Value.OfficialTermCount;
+    private static GlossaryIndex GetIndex()
+    {
+        var current = Volatile.Read(ref _index);
+        if (current is not null)
+        {
+            return current;
+        }
+        lock (ReloadGate)
+        {
+            current = _index;
+            if (current is null)
+            {
+                current = LoadIndex(DefaultCustomGlossaryPath);
+                Volatile.Write(ref _index, current);
+            }
+            return current;
+        }
+    }
+
+    public static string DefaultCustomGlossaryPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "RiftLens",
+        "custom_glossary.json");
+
+    public static string Version => GetIndex().Version;
+    public static int OfficialTermCount => GetIndex().OfficialTermCount;
+    public static int CustomTermCount => GetIndex().CustomTermCount;
+
+    /// <summary>
+    /// Reloads the glossary with optional user-defined slang from <c>custom_glossary.json</c>.
+    /// Pass an explicit path in tests or leave null to load from LocalAppData.
+    /// </summary>
+    public static int ReloadCustomGlossary(string? customPath = null)
+    {
+        lock (ReloadGate)
+        {
+            var next = LoadIndex(customPath ?? DefaultCustomGlossaryPath);
+            Volatile.Write(ref _index, next);
+            return next.CustomTermCount;
+        }
+    }
 
     public static string ReplaceTerms(
         string line,
@@ -27,12 +67,13 @@ public static partial class GameTermGlossary
             return line ?? string.Empty;
         }
 
+        var currentIndex = GetIndex();
         var source = NormalizeText(line);
         var result = new StringBuilder(source.Length + 16);
         for (var index = 0; index < source.Length;)
         {
             var key = char.ToUpperInvariant(source[index]);
-            if (Index.Value.ByFirstCharacter.TryGetValue(key, out var candidates))
+            if (currentIndex.ByFirstCharacter.TryGetValue(key, out var candidates))
             {
                 Replacement? match = null;
                 foreach (var candidate in candidates)
@@ -91,7 +132,7 @@ public static partial class GameTermGlossary
         return KoreanTokenRegex().Replace(line, match =>
         {
             var token = match.Value;
-            if (!Index.Value.KoreanOcrTermsByLength.TryGetValue(token.Length, out var candidates)
+            if (!GetIndex().KoreanOcrTermsByLength.TryGetValue(token.Length, out var candidates)
                 || candidates.Contains(token, StringComparer.Ordinal))
             {
                 return token;
@@ -134,7 +175,7 @@ public static partial class GameTermGlossary
         out GameTermResolution resolution)
     {
         var normalized = NormalizeText(value);
-        foreach (var candidate in Index.Value.OfficialAliases)
+        foreach (var candidate in GetIndex().OfficialAliases)
         {
             if (!string.Equals(candidate.Category, category, StringComparison.OrdinalIgnoreCase)
                 || normalized.Length <= candidate.Source.Length
@@ -188,7 +229,7 @@ public static partial class GameTermGlossary
     {
         var normalized = NormalizeText(value);
         var matches = new List<(OfficialAlias Alias, int Distance, string Prefix)>();
-        foreach (var candidate in Index.Value.OfficialAliases)
+        foreach (var candidate in GetIndex().OfficialAliases)
         {
             if (!string.Equals(candidate.Category, category, StringComparison.OrdinalIgnoreCase)
                 || candidate.Source.Length < 4
@@ -262,7 +303,7 @@ public static partial class GameTermGlossary
         return korean.Length > 0;
     }
 
-    private static GlossaryIndex LoadIndex()
+    private static GlossaryIndex LoadIndex(string? customGlossaryPath)
     {
         GameTermCatalog? catalog = null;
         using (var stream = typeof(GameTermGlossary).Assembly
@@ -301,6 +342,33 @@ public static partial class GameTermGlossary
             }
         }
 
+        var customTerms = LoadCustomTerms(customGlossaryPath);
+        foreach (var term in customTerms)
+        {
+            var chinese = term.Chinese?.Trim() ?? string.Empty;
+            var english = string.IsNullOrWhiteSpace(term.English) ? chinese : term.English.Trim();
+            if (string.IsNullOrWhiteSpace(chinese) || term.Aliases is null)
+            {
+                continue;
+            }
+
+            foreach (var alias in term.Aliases)
+            {
+                if (string.IsNullOrWhiteSpace(alias))
+                {
+                    continue;
+                }
+                AddReplacement(
+                    replacements,
+                    ambiguousOfficialAliases,
+                    alias,
+                    chinese,
+                    english,
+                    priority: 3,
+                    allowShort: true);
+            }
+        }
+
         var byFirstCharacter = replacements.Values
             .GroupBy(replacement => char.ToUpperInvariant(replacement.Source[0]))
             .ToDictionary(
@@ -312,6 +380,7 @@ public static partial class GameTermGlossary
         var koreanOcrTermsByLength = catalog.Terms
             .Select(term => term.Korean)
             .Concat(ManualTerms.SelectMany(term => term.Aliases))
+            .Concat(customTerms.Where(term => term.Aliases is not null).SelectMany(term => term.Aliases!))
             .Select(NormalizeText)
             .Where(term => term.Length is >= 2 and <= 12
                 && !term.Any(char.IsWhiteSpace)
@@ -342,9 +411,47 @@ public static partial class GameTermGlossary
         return new GlossaryIndex(
             catalog.Version,
             catalog.Terms.Count,
+            customTerms.Count,
             byFirstCharacter,
             koreanOcrTermsByLength,
             officialAliases);
+    }
+
+    private static List<CustomTermEntry> LoadCustomTerms(string? customGlossaryPath)
+    {
+        if (string.IsNullOrWhiteSpace(customGlossaryPath) || !File.Exists(customGlossaryPath))
+        {
+            return new List<CustomTermEntry>();
+        }
+
+        try
+        {
+            var json = File.ReadAllText(customGlossaryPath);
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return new List<CustomTermEntry>();
+            }
+
+            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind == JsonValueKind.Array)
+            {
+                return JsonSerializer.Deserialize<List<CustomTermEntry>>(json, options) ?? new List<CustomTermEntry>();
+            }
+            if (document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("terms", out var termsElement)
+                && termsElement.ValueKind == JsonValueKind.Array)
+            {
+                return JsonSerializer.Deserialize<List<CustomTermEntry>>(termsElement.GetRawText(), options)
+                    ?? new List<CustomTermEntry>();
+            }
+        }
+        catch
+        {
+            // Ignore malformed custom glossary files so startup and OCR never fail.
+        }
+
+        return new List<CustomTermEntry>();
     }
 
     private static void AddOfficialAliases(
@@ -648,9 +755,17 @@ public static partial class GameTermGlossary
         string English,
         int Priority);
 
+    private sealed class CustomTermEntry
+    {
+        public string? Chinese { get; set; }
+        public string? English { get; set; }
+        public List<string>? Aliases { get; set; }
+    }
+
     private sealed record GlossaryIndex(
         string Version,
         int OfficialTermCount,
+        int CustomTermCount,
         IReadOnlyDictionary<char, IReadOnlyList<Replacement>> ByFirstCharacter,
         IReadOnlyDictionary<int, IReadOnlyList<string>> KoreanOcrTermsByLength,
         IReadOnlyList<OfficialAlias> OfficialAliases);

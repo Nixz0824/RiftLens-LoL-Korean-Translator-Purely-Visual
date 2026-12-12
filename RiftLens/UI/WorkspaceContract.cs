@@ -21,6 +21,8 @@ internal enum SpatialAction
     TestOcr,
     SaveApiKey,
     ApiEndpointChanged,
+    TtsEndpointChanged,
+    GlobalHotkeysChanged,
     ShowApiHelp,
     ClearHistory,
     ExportDiagnostics,
@@ -78,4 +80,5 @@ internal sealed record SpatialHistoryItem(
     string RecognitionEngine = "",
     string SilenceReasonCode = "");
 
-internal sealed record ApiEndpointUpdate(string BaseUrl, string Model);
+internal sealed record ApiEndpointUpdate(string BaseUrl, string Model, string? VisionModel = null);
+internal sealed record TtsEndpointUpdate(string BaseUrl, string Model, string Voice);

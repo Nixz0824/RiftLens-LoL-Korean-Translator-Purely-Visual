@@ -17,7 +17,8 @@
     "系统信息":"System information","作者：github/Nixz0824":"Author: github/Nixz0824","基于 MIT 协议开源的个人实践项目，支持自由查阅与合规使用。":"Open-source personal project under the MIT License.","识别：本地 PP-OCRv5（韩/中/英）":"Recognition: local PP-OCRv5 (KR/CN/EN)","识别：DeepSeek V4 Vision（实验，韩/中/英）":"Recognition: DeepSeek V4 Vision (experimental, KR/CN/EN)","检查更新":"Check for updates",
     "翻译记录":"Translation history","翻译记录操作":"Translation history actions","本次翻译记录，可滚动":"Translation history for this session, scrollable","时间":"Time","OCR识别原文":"OCR source","翻译内容":"Translation","是否播报":"Spoken","已播报":"Spoken","未播报":"Silent","暂无记录":"No records yet","开启本地保存":"Enable local saving","停止本地保存":"Stop local saving","清空记录":"Clear history","导出诊断":"Export diagnostics","开始真实评估记录":"Start real evaluation capture","停止并保存评估记录":"Stop and save evaluation capture",
     "系统设置":"System settings","启动后最小化":"Minimize after start","关闭窗口时缩小到托盘":"Close window to tray","显示悬浮控制按钮":"Show floating controls","界面配色":"Interface palette","选择整套界面配色":"Choose an interface palette","瓷白":"Porcelain","黑白":"Black & white","纯白":"Pure white","珊瑚":"Coral","雾蓝":"Mist blue","青绿":"Teal","鼠尾草":"Sage","暖砂":"Warm sand","自定义":"Custom","自定义主题颜色":"Custom theme color","更多设置":"More settings","返回系统设置":"Back to system settings",
-    "翻译接口（OpenAI 兼容）":"Translation API (OpenAI-compatible)","接口地址":"Base URL","模型名称":"Model","保存端点设置":"Save endpoint","已提交端点设置。":"Endpoint settings submitted.",
+    "翻译接口（OpenAI 兼容）":"Translation API (OpenAI-compatible)","接口地址":"Base URL","模型名称":"Model","视觉模型":"Vision model","保存端点设置":"Save endpoint","已提交端点设置。":"Endpoint settings submitted.",
+    "自定义语音接口（可选）":"Custom TTS API (optional)","语音地址":"TTS URL","语音模型":"TTS model","语音音色":"TTS voice","保存语音端点":"Save TTS endpoint","已提交语音端点设置。":"TTS endpoint submitted.","留空使用默认晓晓神经语音":"Leave blank for default neural voice","局内快捷键（Ctrl+Shift+P/M）":"In-game hotkeys (Ctrl+Shift+P/M)",
     "识别引擎":"Recognition engine","识别模式":"Recognition mode","本地 OCR（默认）":"Local OCR (default)","DeepSeek V4 Vision（实验）":"DeepSeek V4 Vision (experimental)","Vision 模式会把用户框选区域截图发送给 DeepSeek；不会发送全屏，也不会读取游戏内存。":"Vision sends the user-selected crop to DeepSeek. It never sends the full screen or reads game memory.","我同意将框选区域截图发送给 DeepSeek Vision":"I consent to sending the selected crop to DeepSeek Vision","请先确认 Vision 截图发送同意项。":"Confirm Vision screenshot consent first.","屏显与悬浮":"Overlay & display","输出方式":"Output mode","仅屏显":"Overlay only","仅播报":"Speech only","屏显 + 播报":"Overlay + speech","显示位置":"Display position","自动避让":"Automatic","识别区上方":"Above recognition area","识别区下方":"Below recognition area","识别区左侧":"Left of recognition area","识别区右侧":"Right of recognition area","自定义区域":"Custom region","文字透明度":"Text opacity",
     "玩家聊天语音":"Player chat speech","紧急提醒":"Urgent alerts","重点沟通":"Key messages","中性闲聊":"Neutral chat","系统 Ping 与固定通知":"System pings & fixed notices","击杀播报":"Kill feed","地图资源与建筑":"Map objectives & structures","防沉迷提示":"Wellness reminders","对局流程与系统":"Match flow & system","运行偏好":"Runtime preferences","保留情绪，不朗读脏话":"Keep emotion without reading abuse","仅在画面变化时识别":"Recognize only when the image changes","游戏中保持低占用":"Keep resource use low in game","预览悬浮译文":"Preview overlay","恢复默认设置":"Restore defaults",
     "播报状态":"Speech status","已加入队列":"Queued","消息已过期":"Message expired","译文过长":"Text too long","已过滤攻击":"Abuse filtered","语义未通过":"Evidence check failed","当前策略不播报":"Speech tier off","未开语音":"Speech output off","固定 HUD 已拦截":"Fixed game text blocked","无可读摘要":"Nothing safe to read","翻译质量不确定":"Translation unverified",
@@ -52,7 +53,7 @@
     speakUrgentPlayerChat:true, speakImportantPlayerChat:true, speakNeutralPlayerChat:false,
     keepEmotion:true, changeOnly:true, lowUsage:true, floatingButton:true, minimizeAfterStart:true, closeToTray:true,
     overlayOpacity:68, overlayPlacementIndex:0, recognitionMode:0, visionPrivacyConsent:false,
-    apiBaseUrl:"https://api.deepseek.com", modelName:"deepseek-v4-flash", appVersion:"2.3.0",
+    apiBaseUrl:"https://api.deepseek.com", modelName:"deepseek-v4-flash", visionModelName:"deepseek-v4-flash-vision-exp", customTtsBaseUrl:"", customTtsModel:"tts-1", customTtsVoice:"", globalHotkeysEnabled:true, appVersion:"2.4.0",
     history:[], saveTranslationHistory:false, evaluationRecording:false
   };
   let hydrated = false;
@@ -215,14 +216,16 @@
   function formatHour(date){return new Intl.DateTimeFormat(state.language,{year:"numeric",month:"2-digit",day:"2-digit",hour:"numeric",hour12:state.language==="en-US"}).format(date)}
   function timeText(value){const date=new Date(value);return Number.isNaN(date.valueOf())?"--:--":date.toLocaleTimeString(state.language,{hour:"2-digit",minute:"2-digit",hour12:false})}
   function updateDynamicCopy(){
-    $("#version-text").textContent=tr("版本号：RiftLens-{version}").replace("{version}",state.appVersion||"2.3.0");
+    $("#version-text").textContent=tr("版本号：RiftLens-{version}").replace("{version}",state.appVersion||"2.4.0");
     const visionMode=Number(state.recognitionMode)===1;
-    $("#api-model-label").textContent=visionMode?"DeepSeek V4 Vision Exp":(state.modelName||"DeepSeek V4");
+    $("#api-model-label").textContent=visionMode?(state.visionModelName||"DeepSeek V4 Vision Exp"):(state.modelName||"DeepSeek V4");
     $("#recognition-model-text").textContent=tr(visionMode?"识别：DeepSeek V4 Vision（实验，韩/中/英）":"识别：本地 PP-OCRv5（韩/中/英）");
     $(".voice-card .card-heading>span").textContent=state.language==="en-US"?"Windows neural voice · Jenny":tr("Windows神经语音-晓晓");
     $("#recognition-mode").value=String(visionMode?1:0);
     $("#vision-note").hidden=!visionMode;
     $("#vision-consent-row").hidden=!visionMode;
+    const visionModelRow=$("#vision-model-row");
+    if(visionModelRow)visionModelRow.hidden=!visionMode;
     const primary=$("#primary-action");
     primary.textContent=tr(state.primaryActionPending?"请稍候…":state.isRunning?(state.isPaused?"继续":"暂停"):"开始翻译");
     primary.disabled=Boolean(state.primaryActionPending);
@@ -293,9 +296,14 @@
     $("#overlay-placement").value=String(state.overlayPlacementIndex||0);
     setInput("api-base-url",state.apiBaseUrl||"https://api.deepseek.com");
     setInput("api-model-input",state.modelName||"deepseek-v4-flash");
+    setInput("vision-model-input",state.visionModelName||"deepseek-v4-flash-vision-exp");
+    setInput("tts-base-url",state.customTtsBaseUrl||"");
+    setInput("tts-model-input",state.customTtsModel||"tts-1");
+    setInput("tts-voice-input",state.customTtsVoice||"");
+    const ttsInput=$("#tts-base-url");if(ttsInput)ttsInput.placeholder=tr("留空使用默认晓晓神经语音");
     renderOutputDevices();
     setChecked("auto-speech",state.autoSpeech);setChecked("tactical-signals",state.tacticalSignals);setChecked("kill-events",state.killEvents);setChecked("objective-events",state.objectiveEvents);setChecked("client-reminders",state.clientReminders);setChecked("other-system-events",state.otherSystemEvents);
-    setChecked("urgent-player-speech",state.speakUrgentPlayerChat);setChecked("important-player-speech",state.speakImportantPlayerChat);setChecked("neutral-player-speech",state.speakNeutralPlayerChat);setChecked("keep-emotion",state.keepEmotion);setChecked("change-only",state.changeOnly);setChecked("low-usage",state.lowUsage);setChecked("floating-button",state.floatingButton);setChecked("minimize-after-start",state.minimizeAfterStart);setChecked("close-to-tray",state.closeToTray);setChecked("vision-consent",state.visionPrivacyConsent);
+    setChecked("urgent-player-speech",state.speakUrgentPlayerChat);setChecked("important-player-speech",state.speakImportantPlayerChat);setChecked("neutral-player-speech",state.speakNeutralPlayerChat);setChecked("keep-emotion",state.keepEmotion);setChecked("change-only",state.changeOnly);setChecked("low-usage",state.lowUsage);setChecked("global-hotkeys",state.globalHotkeysEnabled??true);setChecked("floating-button",state.floatingButton);setChecked("minimize-after-start",state.minimizeAfterStart);setChecked("close-to-tray",state.closeToTray);setChecked("vision-consent",state.visionPrivacyConsent);
     setSegments(state.outputModeIndex);$("#local-save-button").setAttribute("aria-pressed",String(Boolean(state.saveTranslationHistory)));$("#evaluation-button").classList.toggle("active",Boolean(state.evaluationRecording));
     updateDynamicCopy();
     if(!hydrated){hydrated=true;const requested=preview.get("preview");if(preview.get("testOnboarding")==="true")showScreen("welcome");else if(["welcome","guide","home"].includes(requested))showScreen(requested);else if(preview.has("testLanguage"))showScreen("home");else showScreen("welcome");if(requested==="settings"){$("#home-screen").hidden=false;showScreen("home");openPopover($("#settings-popover"),$("#settings-button"))}if(requested==="advanced"){$("#home-screen").hidden=false;showScreen("home");openPopover($("#advanced-popover"))}}
@@ -353,11 +361,20 @@
   });
   $("#save-api-endpoint")?.addEventListener("click",()=>{
     const baseUrl=$("#api-base-url").value.trim(),model=$("#api-model-input").value.trim();
+    const visionModel=$("#vision-model-input")?.value.trim()||state.visionModelName||"deepseek-v4-flash-vision-exp";
     if(!baseUrl||!model)return;
-    state.apiBaseUrl=baseUrl; state.modelName=model;
+    state.apiBaseUrl=baseUrl; state.modelName=model; state.visionModelName=visionModel;
     updateDynamicCopy();
-    post("apiEndpointChanged",{baseUrl,model});
+    post("apiEndpointChanged",{baseUrl,model,visionModel});
     showToast(tr("已提交端点设置。"));
+  });
+  $("#save-tts-endpoint")?.addEventListener("click",()=>{
+    const baseUrl=$("#tts-base-url")?.value.trim()||"";
+    const model=$("#tts-model-input")?.value.trim()||"tts-1";
+    const voice=$("#tts-voice-input")?.value.trim()||"";
+    state.customTtsBaseUrl=baseUrl; state.customTtsModel=model; state.customTtsVoice=voice;
+    post("ttsEndpointChanged",{baseUrl,model,voice});
+    showToast(tr("已提交语音端点设置。"));
   });
   $("#output-device")?.addEventListener("change",event=>{
     state.outputDeviceIndex=Number(event.target.value);
@@ -365,13 +382,13 @@
   });
   $("#language-button").addEventListener("click",()=>{const language=state.language==="en-US"?"zh-CN":"en-US";applyLanguage(language);post("languageChanged",language)});
 
-  const toggleProperties={"auto-speech":"autoSpeech","tactical-signals":"tacticalSignals","kill-events":"killEvents","objective-events":"objectiveEvents","client-reminders":"clientReminders","other-system-events":"otherSystemEvents","urgent-player-speech":"speakUrgentPlayerChat","important-player-speech":"speakImportantPlayerChat","neutral-player-speech":"speakNeutralPlayerChat","keep-emotion":"keepEmotion","change-only":"changeOnly","low-usage":"lowUsage","floating-button":"floatingButton","minimize-after-start":"minimizeAfterStart","close-to-tray":"closeToTray","vision-consent":"visionPrivacyConsent"};
+  const toggleProperties={"auto-speech":"autoSpeech","tactical-signals":"tacticalSignals","kill-events":"killEvents","objective-events":"objectiveEvents","client-reminders":"clientReminders","other-system-events":"otherSystemEvents","urgent-player-speech":"speakUrgentPlayerChat","important-player-speech":"speakImportantPlayerChat","neutral-player-speech":"speakNeutralPlayerChat","keep-emotion":"keepEmotion","change-only":"changeOnly","low-usage":"lowUsage","global-hotkeys":"globalHotkeysEnabled","floating-button":"floatingButton","minimize-after-start":"minimizeAfterStart","close-to-tray":"closeToTray","vision-consent":"visionPrivacyConsent"};
   function bindToggle(id,action){const input=$(`#${id}`);input?.addEventListener("change",()=>{
     state[toggleProperties[id]]=input.checked;
     if(id==="auto-speech"){state.outputModeIndex=input.checked?2:0;setSegments(state.outputModeIndex)}
     post(action,input.checked);
   })}
-  [["auto-speech","toggleAutoSpeech"],["tactical-signals","tacticalSignalsChanged"],["kill-events","killEventsChanged"],["objective-events","objectiveEventsChanged"],["client-reminders","clientRemindersChanged"],["other-system-events","otherSystemEventsChanged"],["urgent-player-speech","urgentPlayerSpeechChanged"],["important-player-speech","importantPlayerSpeechChanged"],["neutral-player-speech","neutralPlayerSpeechChanged"],["keep-emotion","keepEmotionChanged"],["change-only","changeOnlyChanged"],["low-usage","lowUsageChanged"],["floating-button","floatingButtonChanged"],["minimize-after-start","minimizeAfterStartChanged"],["close-to-tray","closeToTrayChanged"],["vision-consent","visionPrivacyConsentChanged"]].forEach(([id,action])=>bindToggle(id,action));
+  [["auto-speech","toggleAutoSpeech"],["tactical-signals","tacticalSignalsChanged"],["kill-events","killEventsChanged"],["objective-events","objectiveEventsChanged"],["client-reminders","clientRemindersChanged"],["other-system-events","otherSystemEventsChanged"],["urgent-player-speech","urgentPlayerSpeechChanged"],["important-player-speech","importantPlayerSpeechChanged"],["neutral-player-speech","neutralPlayerSpeechChanged"],["keep-emotion","keepEmotionChanged"],["change-only","changeOnlyChanged"],["low-usage","lowUsageChanged"],["global-hotkeys","globalHotkeysChanged"],["floating-button","floatingButtonChanged"],["minimize-after-start","minimizeAfterStartChanged"],["close-to-tray","closeToTrayChanged"],["vision-consent","visionPrivacyConsentChanged"]].forEach(([id,action])=>bindToggle(id,action));
   $("#recognition-mode").addEventListener("change",event=>{state.recognitionMode=Number(event.target.value)===1?1:0;updateDynamicCopy();post("recognitionModeChanged",state.recognitionMode);if(state.recognitionMode===1&&!state.visionPrivacyConsent)showToast(tr("请先确认 Vision 截图发送同意项。"),true)});
   const rangeProperties={"voice-volume":"volume","speech-rate":"speechRate","overlay-opacity":"overlayOpacity"};
   function bindRange(id,action,output,format=value=>`${value}%`){const input=$(`#${id}`),target=$(`#${output}`);input?.addEventListener("input",()=>{state[rangeProperties[id]]=Number(input.value);if(target)target.textContent=format(Number(input.value))});input?.addEventListener("change",()=>post(action,Number(input.value)))}

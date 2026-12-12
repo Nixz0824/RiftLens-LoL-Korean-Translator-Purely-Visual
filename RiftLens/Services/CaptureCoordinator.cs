@@ -17,6 +17,7 @@ public sealed class CaptureCoordinator : IAsyncDisposable
     private readonly PlayerHeroSessionTracker _playerHeroes;
     private readonly TacticalSpeechLimiter _speechLimiter = new();
     private readonly VisionOcrPostProcessor _visionPostProcessor;
+    private readonly VisionHybridExecutor? _visionHybridExecutor;
     private readonly ITranslationService _translator;
     private readonly IVisionOcrService? _visionOcr;
     private readonly TimeProvider _clock;
@@ -91,6 +92,9 @@ public sealed class CaptureCoordinator : IAsyncDisposable
         _deduplicator = new MessageDeduplicator(_clock);
         _ocr = ocr ?? new BundledOcrService();
         _ownsOcr = ocr is null;
+        _visionHybridExecutor = visionOcr is not null
+            ? new VisionHybridExecutor(_ocr, visionOcr, _visionPostProcessor)
+            : null;
     }
 
     public void Start()
@@ -257,7 +261,7 @@ public sealed class CaptureCoordinator : IAsyncDisposable
     }
 
     public string OcrEngineName => UsesVisionOcr
-        ? "DeepSeek V4 Flash Vision Exp"
+        ? (_visionOcr is DeepSeekVisionOcrService vision ? vision.ActiveModel : _settings.VisionApiModel)
         : BundledOcrService.DisplayName;
 
     private bool UsesVisionOcr =>
@@ -1322,148 +1326,16 @@ public sealed class CaptureCoordinator : IAsyncDisposable
         }
     }
 
-    private async Task<VisionHybridRecognition> RecognizeVisionGivenLocalAsync(
+    private Task<VisionHybridRecognition> RecognizeVisionGivenLocalAsync(
         Bitmap bitmap,
         OcrDocument? localDocument,
-        CancellationToken cancellationToken)
-    {
-        var uploadDecision = VisionUploadGuard.Evaluate(bitmap);
-        if (uploadDecision.ShouldBlock)
-        {
-            return new VisionHybridRecognition(
-                localDocument ?? OcrDocument.FromText(string.Empty),
-                UsedVision: false,
-                UsedLocalEvidence: localDocument is not null,
-                VisionError: string.Empty,
-                UploadBlocked: true,
-                UploadBlockReason: uploadDecision.Reason);
-        }
+        CancellationToken cancellationToken) =>
+        _visionHybridExecutor!.RecognizeGivenLocalAsync(bitmap, localDocument, cancellationToken);
 
-        using var visionBitmap = VisionFramePreparer.Prepare(bitmap);
-        try
-        {
-            var visionDocument = await _visionOcr!.RecognizeAsync(visionBitmap, cancellationToken);
-            var processed = _visionPostProcessor.Process(bitmap, visionDocument, localDocument);
-            return new VisionHybridRecognition(
-                processed.Document,
-                UsedVision: true,
-                UsedLocalEvidence: localDocument is not null,
-                VisionError: string.Empty,
-                UploadBlocked: false,
-                UploadBlockReason: string.Empty);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            if (localDocument is not null)
-            {
-                return new VisionHybridRecognition(
-                    localDocument,
-                    UsedVision: false,
-                    UsedLocalEvidence: true,
-                    VisionError: exception.Message,
-                    UploadBlocked: false,
-                    UploadBlockReason: string.Empty);
-            }
-
-            throw;
-        }
-    }
-
-    private async Task<VisionHybridRecognition> RecognizeVisionHybridAsync(
+    private Task<VisionHybridRecognition> RecognizeVisionHybridAsync(
         Bitmap bitmap,
-        CancellationToken cancellationToken)
-    {
-        var uploadDecision = VisionUploadGuard.Evaluate(bitmap);
-        if (uploadDecision.ShouldBlock)
-        {
-            return new VisionHybridRecognition(
-                OcrDocument.FromText(string.Empty),
-                UsedVision: false,
-                UsedLocalEvidence: false,
-                VisionError: string.Empty,
-                UploadBlocked: true,
-                UploadBlockReason: uploadDecision.Reason);
-        }
-
-        using var localBitmap = bitmap.Clone(
-            new Rectangle(Point.Empty, bitmap.Size),
-            System.Drawing.Imaging.PixelFormat.Format24bppRgb);
-        using var visionBitmap = VisionFramePreparer.Prepare(bitmap);
-        var localTask = _ocr.RecognizeDetailedAsync(
-            localBitmap,
-            cancellationToken,
-            _settings.OcrScale);
-        var visionTask = _visionOcr!.RecognizeAsync(visionBitmap, cancellationToken);
-
-        OcrDocument? visionDocument = null;
-        OcrDocument? localDocument = null;
-        Exception? visionError = null;
-        try
-        {
-            visionDocument = await visionTask;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            try
-            {
-                await localTask;
-            }
-            catch
-            {
-                // Both operations share the same cancellation token; wait only
-                // so the cloned bitmap is not disposed while local OCR still reads it.
-            }
-            throw;
-        }
-        catch (Exception exception)
-        {
-            visionError = exception;
-        }
-
-        try
-        {
-            localDocument = await localTask;
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch when (visionDocument is not null)
-        {
-            // DeepSeek remains usable if local evidence collection fails.
-        }
-
-        if (visionDocument is not null)
-        {
-            var processed = _visionPostProcessor.Process(bitmap, visionDocument, localDocument);
-            return new VisionHybridRecognition(
-                processed.Document,
-                UsedVision: true,
-                UsedLocalEvidence: localDocument is not null,
-                VisionError: string.Empty,
-                UploadBlocked: false,
-                UploadBlockReason: string.Empty);
-        }
-
-        if (localDocument is not null)
-        {
-            return new VisionHybridRecognition(
-                localDocument,
-                UsedVision: false,
-                UsedLocalEvidence: true,
-                VisionError: visionError?.Message ?? "unknown Vision error",
-                UploadBlocked: false,
-                UploadBlockReason: string.Empty);
-        }
-
-        throw new InvalidOperationException(
-            "DeepSeek Vision and bundled local OCR both failed.",
-            visionError);
-    }
+        CancellationToken cancellationToken) =>
+        _visionHybridExecutor!.RecognizeHybridAsync(bitmap, _settings.OcrScale, cancellationToken);
 
     private static string NormalizeForEvidenceMatch(string line) =>
         MessageDeduplicator.StripGameTimestamp(line)
@@ -1479,14 +1351,6 @@ public sealed class CaptureCoordinator : IAsyncDisposable
 
     private string L(string chinese, string english) =>
         _settings.Language == AppLanguage.English ? english : chinese;
-
-    private sealed record VisionHybridRecognition(
-        OcrDocument Document,
-        bool UsedVision,
-        bool UsedLocalEvidence,
-        string VisionError,
-        bool UploadBlocked,
-        string UploadBlockReason);
 }
 
 public sealed record EvaluationFrameObservation(
