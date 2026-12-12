@@ -89,11 +89,16 @@
       expectMessage("recognitionModeChanged", 1);
       verify(!document.querySelector("#vision-note").hidden, "Vision privacy notice did not appear");
       verify(!document.querySelector("#vision-consent-row").hidden, "Vision consent control did not appear");
+      verify(!document.querySelector("#vision-model-row").hidden, "Vision model input did not appear");
       changeToggle("vision-consent", "visionPrivacyConsentChanged");
+      const ttsUrlInput = document.querySelector("#tts-base-url");
+      ttsUrlInput.value = "http://127.0.0.1:8880/v1";
+      click("#save-tts-endpoint");
+      expectMessage("ttsEndpointChanged", { baseUrl: "http://127.0.0.1:8880/v1", model: "tts-1", voice: "" });
       click('#output-mode button[data-value="1"]'); expectMessage("outputModeChanged", 1);
       const placement = document.querySelector("#overlay-placement"); placement.value = "4"; placement.dispatchEvent(new Event("change", { bubbles: true })); expectMessage("overlayPlacementChanged", 4);
       const opacity = document.querySelector("#overlay-opacity"); opacity.value = "62"; opacity.dispatchEvent(new Event("input", { bubbles: true })); opacity.dispatchEvent(new Event("change", { bubbles: true })); expectMessage("overlayOpacityChanged", 62);
-      [["urgent-player-speech","urgentPlayerSpeechChanged"],["important-player-speech","importantPlayerSpeechChanged"],["neutral-player-speech","neutralPlayerSpeechChanged"],["kill-events","killEventsChanged"],["objective-events","objectiveEventsChanged"],["client-reminders","clientRemindersChanged"],["other-system-events","otherSystemEventsChanged"],["keep-emotion","keepEmotionChanged"],["change-only","changeOnlyChanged"],["low-usage","lowUsageChanged"]]
+      [["urgent-player-speech","urgentPlayerSpeechChanged"],["important-player-speech","importantPlayerSpeechChanged"],["neutral-player-speech","neutralPlayerSpeechChanged"],["kill-events","killEventsChanged"],["objective-events","objectiveEventsChanged"],["client-reminders","clientRemindersChanged"],["other-system-events","otherSystemEventsChanged"],["keep-emotion","keepEmotionChanged"],["change-only","changeOnlyChanged"],["low-usage","lowUsageChanged"],["global-hotkeys","globalHotkeysChanged"]]
         .forEach(([id, action]) => changeToggle(id, action));
 
       click(".history-card");

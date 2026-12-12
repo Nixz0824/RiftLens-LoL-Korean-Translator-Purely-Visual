@@ -6,7 +6,11 @@ const path = require("path");
 const { pathToFileURL } = require("url");
 const { spawnSync } = require("child_process");
 
-const browserPath = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const browserCandidates = [
+  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"
+].filter(candidate => fs.existsSync(candidate));
 const sourcePath = path.resolve(__dirname, "..", "RiftLens", "WebUI", "index.html");
 const webUiRoot = path.dirname(sourcePath);
 const harnessPath = path.join(__dirname, "webui-interaction-harness.js");
@@ -48,7 +52,7 @@ function runLanguage(language, onboarding = false) {
         language: ${JSON.stringify(language)}, onboardingCompleted: ${JSON.stringify(!onboarding)},
         interfacePalette: "porcelain", customThemeColor: "#6f7f91",
         regionReady: true, displayRegionReady: true, ocrReady: true, aiReady: true,
-        modelName: "deepseek-v4-flash", appVersion: "2.3.0", volume: 65, speechRate: 1,
+        modelName: "deepseek-v4-flash", appVersion: "2.4.0", volume: 65, speechRate: 1,
         outputModeIndex: 2, autoSpeech: true, tacticalSignals: false,
         recognitionMode: 0, visionPrivacyConsent: false,
         minimizeAfterStart: true, closeToTray: true, floatingButton: true,
@@ -64,27 +68,38 @@ function runLanguage(language, onboarding = false) {
     .replace('<script src="app.js" defer></script>', `${webViewStub}<script src="app.js"></script>${initialState}<script src="${harnessUrl}"></script>`);
   fs.writeFileSync(testPage, source, "utf8");
 
-  const result = spawnSync(browserPath, [
-    "--headless=new",
-    "--disable-gpu",
-    "--disable-gpu-sandbox",
-    "--no-sandbox",
-    "--disable-dev-shm-usage",
-    "--no-first-run",
-    "--no-default-browser-check",
-    "--allow-file-access-from-files",
-    "--virtual-time-budget=3000",
-    `--user-data-dir=${profile}`,
-    "--dump-dom",
-    `${pathToFileURL(testPage).href}?testLanguage=${language}&testOnboarding=${onboarding}`
-  ], { encoding: "utf8", timeout: 30000 });
+  let result = null;
+  let status = null;
+  for (let idx = 0; idx < browserCandidates.length; idx++) {
+    const candidate = browserCandidates[idx];
+    const candidateProfile = path.join(profile, `b${idx}`);
+    fs.mkdirSync(candidateProfile, { recursive: true });
+    result = spawnSync(candidate, [
+      "--headless=new",
+      "--disable-gpu",
+      "--disable-gpu-sandbox",
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--allow-file-access-from-files",
+      "--virtual-time-budget=3000",
+      `--user-data-dir=${candidateProfile}`,
+      "--dump-dom",
+      `${pathToFileURL(testPage).href}?testLanguage=${language}&testOnboarding=${onboarding}`
+    ], { encoding: "utf8", timeout: 30000 });
+    if (!result.error && result.status === 0) {
+      status = /<pre id="interaction-test-result" data-status="([^"]+)">([^<]*)<\/pre>/.exec(result.stdout || "");
+      if (status) break;
+    }
+  }
 
   removeTemporaryItem(testPage, "riftlens-webui-page-");
   removeTemporaryItem(profile, "riftlens-webui-profile-");
 
+  if (!result) throw new Error("No Chromium-based browser (Edge or Chrome) was found for WebUI interaction tests.");
   if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(result.stderr || `Edge exited with code ${result.status}`);
-  const status = /<pre id="interaction-test-result" data-status="([^"]+)">([^<]*)<\/pre>/.exec(result.stdout);
+  if (result.status !== 0) throw new Error(result.stderr || `Browser exited with code ${result.status}`);
   if (!status) {
     const stdoutTail = (result.stdout || "").slice(-1200).replace(/\s+/g, " ");
     const stderrTail = (result.stderr || "").slice(-600).replace(/\s+/g, " ");

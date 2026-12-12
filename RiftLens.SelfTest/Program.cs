@@ -14,6 +14,18 @@ if (args.Length >= 2 && args[0] == "--benchmark-ocr")
     return 0;
 }
 
+if (args.Length >= 2 && args[0] == "--benchmark-all")
+{
+    await FullPerformanceBenchmark.RunAsync(args[1], args.Length >= 3 ? Math.Clamp(int.Parse(args[2]), 3, 50) : 10);
+    return 0;
+}
+
+if (args.Length >= 2 && args[0] == "--eval-accuracy")
+{
+    await AccuracyEvaluationBenchmark.RunAsync(args[1]);
+    return 0;
+}
+
 if (args.Length >= 2 && string.Equals(args[0], "--vision-upload-guard-eval", StringComparison.OrdinalIgnoreCase))
 {
     var sessionDirectory = Path.GetFullPath(args[1]);
@@ -442,6 +454,12 @@ await CheckAsync("关闭画面变化检测时始终触发识别", AuditFixRegres
 await CheckAsync("Vision 预览不污染去重器基线", AuditFixRegressionChecks.VisionPeekDoesNotPoisonDeduplicatorAsync);
 await CheckAsync("OpenAI 兼容接口降级缓存与路径规范化", AuditFixRegressionChecks.TranslationCompatibilityDowngradeIsCachedAsync);
 await CheckAsync("设置文件空字段安全回退不重置配置", AuditFixRegressionChecks.SettingsStoreSurvivesNullPropertiesAsync);
+await CheckAsync("高频短句翻译 LRU 缓存与发言人重绑定", AuditFixRegressionChecks.ShortLineTranslationCacheReusesAndRebindsSpeakerAsync);
+await CheckAsync("通用 OpenAI 兼容 Vision 模型适配", AuditFixRegressionChecks.ConfigurableVisionAdapterSupportsNonDeepSeekModelAsync);
+await CheckAsync("OpenAI 兼容 TTS 客户端协议与路径规范化", AuditFixRegressionChecks.OpenAiCompatibleSpeechClientSerializesAndNormalizesAsync);
+await CheckAsync("用户自定义词表热加载与替换", AuditFixRegressionChecks.CustomGlossaryReloadsAndAppliesUserSlangAsync);
+await CheckAsync("局内全局快捷键消息匹配与安全释放", AuditFixRegressionChecks.GlobalHotkeyMessageMatchingAsync);
+await CheckAsync("挑战集 OCR 字符错误率与 HUD 零泄漏门禁", AuditFixRegressionChecks.ChallengeSetOcrAndClassificationGateAsync);
 
 await CheckAsync("英雄中韩映射", async () =>
 {
@@ -1365,7 +1383,8 @@ await CheckAsync("设置持久化", async () =>
     Require(loaded.OutputMode == OutputMode.VoiceOnly, "输出模式未保存");
     Require(loaded.SpeechVolume == 42, "语音音量未保存");
     Require(loaded.OcrScale == 3, "旧版 OCR 放大倍数未迁移到聊天优化值");
-    Require(loaded.SchemaVersion == 11, "旧版设置未迁移到视觉识别实验设置版本");
+    Require(loaded.SchemaVersion == 12, "旧版设置未迁移到最新版本（v12）");
+    Require(loaded.GlobalHotkeysEnabled, "旧版设置迁移后全局快捷键未采用默认开启");
     Require(!loaded.TacticalSignalEnabled
         && !loaded.KillEventEnabled
         && !loaded.ObjectiveEventEnabled
