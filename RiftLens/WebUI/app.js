@@ -18,9 +18,12 @@
     "翻译记录":"Translation history","翻译记录操作":"Translation history actions","本次翻译记录，可滚动":"Translation history for this session, scrollable","时间":"Time","OCR识别原文":"OCR source","翻译内容":"Translation","是否播报":"Spoken","已播报":"Spoken","未播报":"Silent","暂无记录":"No records yet","开启本地保存":"Enable local saving","停止本地保存":"Stop local saving","清空记录":"Clear history","导出诊断":"Export diagnostics","开始真实评估记录":"Start real evaluation capture","停止并保存评估记录":"Stop and save evaluation capture",
     "系统设置":"System settings","启动后最小化":"Minimize after start","关闭窗口时缩小到托盘":"Close window to tray","显示悬浮控制按钮":"Show floating controls","界面配色":"Interface palette","选择整套界面配色":"Choose an interface palette","瓷白":"Porcelain","黑白":"Black & white","纯白":"Pure white","珊瑚":"Coral","雾蓝":"Mist blue","青绿":"Teal","鼠尾草":"Sage","暖砂":"Warm sand","自定义":"Custom","自定义主题颜色":"Custom theme color","更多设置":"More settings","返回系统设置":"Back to system settings",
     "翻译模式与接口":"Translation mode & API","翻译模式":"Translation mode","默认本地免 Key（推荐）":"Built-in local · zero key (Recommended)","高级：自定义 API":"Advanced: custom API","默认本地免 Key":"Built-in local","本地免 Key 就绪":"Local ready",
+    "国内直连预设":"Provider preset","选择服务商一键填充…":"Pick a provider to autofill…","DeepSeek（deepseek-flash · 国内直连）":"DeepSeek (deepseek-flash)","硅基流动（免费文本 + CosyVoice2 语音）":"SiliconFlow (free LLM + CosyVoice2 TTS)","智谱 BigModel（GLM-4-Flash 免费模型）":"Zhipu BigModel (GLM-4-Flash free)","阿里云百炼 DashScope（Qwen）":"Alibaba DashScope (Qwen)","本机 Ollama（127.0.0.1 免费离线）":"Local Ollama (127.0.0.1 offline free)",
     "翻译接口（OpenAI 兼容）":"Translation API (OpenAI-compatible)","接口地址":"Base URL","模型名称":"Model","视觉模型":"Vision model","保存端点设置":"Save endpoint","已提交端点设置。":"Endpoint settings submitted.",
-    "语音音色与合成接口":"Voice preset & TTS API","内置播报音色":"Built-in voice","云希（自然男队友 · 推荐）":"Yunxi (natural male teammate)","晓伊（轻快口语女声）":"Xiaoyi (lively female)","晓晓（标准清晰女声）":"Xiaoxiao (clear female)","云扬（沉稳解说男声）":"Yunyang (calm caster)","晓北（幽默东北口语）":"Xiaobei (casual dialect)","紧急提醒前播放轻提示音":"Soft chime before urgent alerts",
-    "自定义语音接口（可选）":"Custom TTS API (optional)","自定义语音地址":"Custom TTS URL","语音地址":"TTS URL","语音模型":"TTS model","语音音色":"TTS voice","检测本机语音":"Detect local TTS","保存语音端点":"Save TTS endpoint","已提交语音端点设置。":"TTS endpoint submitted.","留空使用内置96k自然语音":"Leave blank for built-in 96k voice","留空使用默认晓晓神经语音":"Leave blank for default neural voice","局内快捷键（Ctrl+Shift+P/M）":"In-game hotkeys (Ctrl+Shift+P/M)",
+    "语音音色与合成接口":"Voice preset & TTS API","内置离线音色":"Offline local voice","康康（本机离线男声 · 推荐）":"Kangkang (offline male · recommended)","瑶瑶（本机离线轻快女声）":"Yaoyao (offline lively female)","慧慧（本机离线清晰女声）":"Huihui (offline clear female)","自动优选（支持 Win11 Natural）":"Auto (prefers Win11 Natural)","紧急提醒前播放轻提示音":"Soft chime before urgent alerts",
+    "高拟真语音预设":"Neural TTS preset","选择语音方案一键填充…":"Pick a TTS preset to autofill…","内置本机离线语音（免 Key · 默认）":"Built-in offline voice (zero key)","硅基流动 CosyVoice2（国内直连真人级）":"SiliconFlow CosyVoice2 (studio neural)","本机 Kokoro-FastAPI（127.0.0.1:8880）":"Local Kokoro-FastAPI (127.0.0.1:8880)","本机 CosyVoice（127.0.0.1:9880）":"Local CosyVoice (127.0.0.1:9880)","试听语音":"Preview voice",
+    "自定义语音接口（可选）":"Custom TTS API (optional)","自定义语音地址":"Custom TTS URL","语音地址":"TTS URL","语音模型":"TTS model","语音音色":"TTS voice","检测本机语音":"Detect local TTS","保存语音端点":"Save TTS endpoint","已提交语音端点设置。":"TTS endpoint submitted.","留空使用本机离线语音":"Leave blank for built-in offline voice","局内快捷键（Ctrl+Shift+P/M）":"In-game hotkeys (Ctrl+Shift+P/M)",
+    "DeepSeek Vision（实验）":"DeepSeek Vision (experimental)","Vision 模式会把用户框选区域截图发送给所配置的视觉模型；不会发送全屏，也不会读取游戏内存。":"Vision sends only the selected crop to your configured vision model. It never sends the full screen or reads game memory.",
     "识别引擎":"Recognition engine","识别模式":"Recognition mode","本地 OCR（默认）":"Local OCR (default)","DeepSeek V4 Vision（实验）":"DeepSeek V4 Vision (experimental)","Vision 模式会把用户框选区域截图发送给 DeepSeek；不会发送全屏，也不会读取游戏内存。":"Vision sends the user-selected crop to DeepSeek. It never sends the full screen or reads game memory.","我同意将框选区域截图发送给 DeepSeek Vision":"I consent to sending the selected crop to DeepSeek Vision","请先确认 Vision 截图发送同意项。":"Confirm Vision screenshot consent first.","屏显与悬浮":"Overlay & display","输出方式":"Output mode","仅屏显":"Overlay only","仅播报":"Speech only","屏显 + 播报":"Overlay + speech","显示位置":"Display position","自动避让":"Automatic","识别区上方":"Above recognition area","识别区下方":"Below recognition area","识别区左侧":"Left of recognition area","识别区右侧":"Right of recognition area","自定义区域":"Custom region","文字透明度":"Text opacity",
     "玩家聊天语音":"Player chat speech","紧急提醒":"Urgent alerts","重点沟通":"Key messages","中性闲聊":"Neutral chat","系统 Ping 与固定通知":"System pings & fixed notices","击杀播报":"Kill feed","地图资源与建筑":"Map objectives & structures","防沉迷提示":"Wellness reminders","对局流程与系统":"Match flow & system","运行偏好":"Runtime preferences","保留情绪，不朗读脏话":"Keep emotion without reading abuse","仅在画面变化时识别":"Recognize only when the image changes","游戏中保持低占用":"Keep resource use low in game","预览悬浮译文":"Preview overlay","恢复默认设置":"Restore defaults",
     "播报状态":"Speech status","已加入队列":"Queued","消息已过期":"Message expired","译文过长":"Text too long","已过滤攻击":"Abuse filtered","语义未通过":"Evidence check failed","当前策略不播报":"Speech tier off","未开语音":"Speech output off","固定 HUD 已拦截":"Fixed game text blocked","无可读摘要":"Nothing safe to read","翻译质量不确定":"Translation unverified",
@@ -55,7 +58,7 @@
     speakUrgentPlayerChat:true, speakImportantPlayerChat:true, speakNeutralPlayerChat:false,
     keepEmotion:true, changeOnly:true, lowUsage:true, floatingButton:true, minimizeAfterStart:true, closeToTray:true,
     overlayOpacity:68, overlayPlacementIndex:0, recognitionMode:0, visionPrivacyConsent:false,
-    translationMode:0, apiBaseUrl:"https://api.deepseek.com", modelName:"deepseek-v4-flash", visionModelName:"deepseek-v4-flash-vision-exp", voicePreset:"zh-CN-YunxiNeural", urgentAudioCueEnabled:true, customTtsBaseUrl:"", customTtsModel:"gpt-4o-mini-tts", customTtsVoice:"", globalHotkeysEnabled:true, appVersion:"2.5.0",
+    translationMode:0, apiBaseUrl:"https://api.deepseek.com", modelName:"deepseek-flash", visionModelName:"deepseek-flash", voicePreset:"onecore:kangkang", urgentAudioCueEnabled:true, customTtsBaseUrl:"", customTtsModel:"FunAudioLLM/CosyVoice2-0.5B", customTtsVoice:"", globalHotkeysEnabled:true, appVersion:"2.6.0",
     history:[], saveTranslationHistory:false, evaluationRecording:false
   };
   let hydrated = false;
@@ -218,13 +221,13 @@
   function formatHour(date){return new Intl.DateTimeFormat(state.language,{year:"numeric",month:"2-digit",day:"2-digit",hour:"numeric",hour12:state.language==="en-US"}).format(date)}
   function timeText(value){const date=new Date(value);return Number.isNaN(date.valueOf())?"--:--":date.toLocaleTimeString(state.language,{hour:"2-digit",minute:"2-digit",hour12:false})}
   function updateDynamicCopy(){
-    $("#version-text").textContent=tr("版本号：RiftLens-{version}").replace("{version}",state.appVersion||"2.5.0");
+    $("#version-text").textContent=tr("版本号：RiftLens-{version}").replace("{version}",state.appVersion||"2.6.0");
     const visionMode=Number(state.recognitionMode)===1;
     const customApiMode=Number(state.translationMode)===1;
-    $("#api-model-label").textContent=visionMode?(state.visionModelName||"DeepSeek V4 Vision Exp"):customApiMode?(state.modelName||"DeepSeek V4"):tr("默认本地免 Key");
+    $("#api-model-label").textContent=visionMode?(state.visionModelName||"deepseek-flash"):customApiMode?(state.modelName||"deepseek-flash"):tr("默认本地免 Key");
     $("#recognition-model-text").textContent=tr(visionMode?"识别：DeepSeek V4 Vision（实验，韩/中/英）":"识别：本地 PP-OCRv5（韩/中/英）");
-    const voiceShortNames={"zh-CN-YunxiNeural":"云希","zh-CN-XiaoyiNeural":"晓伊","zh-CN-XiaoxiaoNeural":"晓晓","zh-CN-YunyangNeural":"云扬","zh-CN-liaoning-XiaobeiNeural":"晓北","en-US-JennyNeural":"Jenny","en-US-GuyNeural":"Guy","en-US-AriaNeural":"Aria"};
-    const activeVoiceLabel=state.customTtsBaseUrl?(state.language==="en-US"?`Custom TTS · ${state.customTtsModel||"API"}`:`自定义语音 · ${state.customTtsModel||"API"}`):(state.language==="en-US"?`Natural voice · ${voiceShortNames[state.voicePreset]||"Jenny"}`:`自然语音 · ${voiceShortNames[state.voicePreset]||"云希"}`);
+    const voiceShortNames={"onecore:kangkang":"康康","onecore:yaoyao":"瑶瑶","onecore:huihui":"慧慧","onecore:auto":"自动优选","onecore:en":"Windows Local"};
+    const activeVoiceLabel=state.customTtsBaseUrl?(state.language==="en-US"?`Custom TTS · ${state.customTtsModel||"API"}`:`自定义语音 · ${state.customTtsModel||"API"}`):(state.language==="en-US"?`Local voice · ${voiceShortNames[state.voicePreset]||"Local"}`:`离线语音 · ${voiceShortNames[state.voicePreset]||"康康"}`);
     $(".voice-card .card-heading>span").textContent=activeVoiceLabel;
     const transModeEl=$("#translation-mode");if(transModeEl)transModeEl.value=String(customApiMode?1:0);
     $("#recognition-mode").value=String(visionMode?1:0);
@@ -303,13 +306,13 @@
     setRange("speech-rate",state.speechRate??1);setRange("overlay-opacity",state.overlayOpacity??68);$("#opacity-value").textContent=`${state.overlayOpacity??68}%`;
     $("#overlay-placement").value=String(state.overlayPlacementIndex||0);
     setInput("api-base-url",state.apiBaseUrl||"https://api.deepseek.com");
-    setInput("api-model-input",state.modelName||"deepseek-v4-flash");
-    setInput("vision-model-input",state.visionModelName||"deepseek-v4-flash-vision-exp");
+    setInput("api-model-input",state.modelName||"deepseek-flash");
+    setInput("vision-model-input",state.visionModelName||"deepseek-flash");
     setInput("tts-base-url",state.customTtsBaseUrl||"");
-    setInput("tts-model-input",state.customTtsModel||"gpt-4o-mini-tts");
+    setInput("tts-model-input",state.customTtsModel||"FunAudioLLM/CosyVoice2-0.5B");
     setInput("tts-voice-input",state.customTtsVoice||"");
     const voicePresetEl=$("#voice-preset");if(voicePresetEl&&state.voicePreset)voicePresetEl.value=state.voicePreset;
-    const ttsInput=$("#tts-base-url");if(ttsInput)ttsInput.placeholder=tr("留空使用内置96k自然语音");
+    const ttsInput=$("#tts-base-url");if(ttsInput)ttsInput.placeholder=tr("留空使用本机离线语音");
     renderOutputDevices();
     setChecked("auto-speech",state.autoSpeech);setChecked("tactical-signals",state.tacticalSignals);setChecked("kill-events",state.killEvents);setChecked("objective-events",state.objectiveEvents);setChecked("client-reminders",state.clientReminders);setChecked("other-system-events",state.otherSystemEvents);
     setChecked("urgent-player-speech",state.speakUrgentPlayerChat);setChecked("important-player-speech",state.speakImportantPlayerChat);setChecked("neutral-player-speech",state.speakNeutralPlayerChat);setChecked("urgent-audio-cue",state.urgentAudioCueEnabled??true);setChecked("keep-emotion",state.keepEmotion);setChecked("change-only",state.changeOnly);setChecked("low-usage",state.lowUsage);setChecked("global-hotkeys",state.globalHotkeysEnabled??true);setChecked("floating-button",state.floatingButton);setChecked("minimize-after-start",state.minimizeAfterStart);setChecked("close-to-tray",state.closeToTray);setChecked("vision-consent",state.visionPrivacyConsent);
@@ -368,18 +371,53 @@
     apiValidationError=false;state.apiKeySaveError="";state.apiKeySavePending=true;updateApiFeedback();
     post("saveApiKey",{apiKey:key});input.value="";
   });
+  const apiProviderPresets={
+    deepseek:{baseUrl:"https://api.deepseek.com",model:"deepseek-flash",visionModel:"deepseek-flash"},
+    siliconflow:{baseUrl:"https://api.siliconflow.cn/v1",model:"Qwen/Qwen2.5-7B-Instruct",visionModel:"Qwen/Qwen2.5-VL-7B-Instruct"},
+    zhipu:{baseUrl:"https://open.bigmodel.cn/api/paas/v4",model:"glm-4-flash",visionModel:"glm-4v-flash"},
+    dashscope:{baseUrl:"https://dashscope.aliyuncs.com/compatible-mode/v1",model:"qwen-turbo",visionModel:"qwen-vl-plus"},
+    ollama:{baseUrl:"http://127.0.0.1:11434/v1",model:"qwen2.5:7b",visionModel:"qwen2.5vl:7b"}
+  };
+  $("#api-provider-preset")?.addEventListener("change",event=>{
+    const preset=apiProviderPresets[event.target.value];
+    if(!preset)return;
+    $("#api-base-url").value=preset.baseUrl;
+    $("#api-model-input").value=preset.model;
+    if($("#vision-model-input"))$("#vision-model-input").value=preset.visionModel;
+    state.apiBaseUrl=preset.baseUrl; state.modelName=preset.model; state.visionModelName=preset.visionModel;
+    updateDynamicCopy();
+    post("apiEndpointChanged",{baseUrl:preset.baseUrl,model:preset.model,visionModel:preset.visionModel});
+    showToast(tr("已提交端点设置。"));
+  });
   $("#save-api-endpoint")?.addEventListener("click",()=>{
     const baseUrl=$("#api-base-url").value.trim(),model=$("#api-model-input").value.trim();
-    const visionModel=$("#vision-model-input")?.value.trim()||state.visionModelName||"deepseek-v4-flash-vision-exp";
+    const visionModel=$("#vision-model-input")?.value.trim()||state.visionModelName||"deepseek-flash";
     if(!baseUrl||!model)return;
     state.apiBaseUrl=baseUrl; state.modelName=model; state.visionModelName=visionModel;
     updateDynamicCopy();
     post("apiEndpointChanged",{baseUrl,model,visionModel});
     showToast(tr("已提交端点设置。"));
   });
+  const ttsProviderPresets={
+    builtin:{baseUrl:"",model:"FunAudioLLM/CosyVoice2-0.5B",voice:""},
+    siliconflow:{baseUrl:"https://api.siliconflow.cn/v1",model:"FunAudioLLM/CosyVoice2-0.5B",voice:"FunAudioLLM/CosyVoice2-0.5B:alex"},
+    kokoro:{baseUrl:"http://127.0.0.1:8880/v1",model:"kokoro",voice:"zf_xiaoxiao"},
+    cosyvoice:{baseUrl:"http://127.0.0.1:9880/v1",model:"cosyvoice",voice:"zh-cn"}
+  };
+  $("#tts-provider-preset")?.addEventListener("change",event=>{
+    const preset=ttsProviderPresets[event.target.value];
+    if(!preset)return;
+    $("#tts-base-url").value=preset.baseUrl;
+    $("#tts-model-input").value=preset.model;
+    $("#tts-voice-input").value=preset.voice;
+    state.customTtsBaseUrl=preset.baseUrl; state.customTtsModel=preset.model; state.customTtsVoice=preset.voice;
+    updateDynamicCopy();
+    post("ttsEndpointChanged",{baseUrl:preset.baseUrl,model:preset.model,voice:preset.voice});
+    showToast(tr("已提交语音端点设置。"));
+  });
   $("#save-tts-endpoint")?.addEventListener("click",()=>{
     const baseUrl=$("#tts-base-url")?.value.trim()||"";
-    const model=$("#tts-model-input")?.value.trim()||"gpt-4o-mini-tts";
+    const model=$("#tts-model-input")?.value.trim()||"FunAudioLLM/CosyVoice2-0.5B";
     const voice=$("#tts-voice-input")?.value.trim()||"";
     state.customTtsBaseUrl=baseUrl; state.customTtsModel=model; state.customTtsVoice=voice;
     updateDynamicCopy();
@@ -392,7 +430,7 @@
     post("translationModeChanged",state.translationMode);
   });
   $("#voice-preset")?.addEventListener("change",event=>{
-    state.voicePreset=event.target.value||"zh-CN-YunxiNeural";
+    state.voicePreset=event.target.value||"onecore:kangkang";
     updateDynamicCopy();
     post("voicePresetChanged",state.voicePreset);
   });

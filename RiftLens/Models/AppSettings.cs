@@ -155,7 +155,7 @@ public sealed class ScreenRegion
 
 public sealed class AppSettings
 {
-    public int SchemaVersion { get; set; } = 13;
+    public int SchemaVersion { get; set; } = 14;
     public AppLanguage Language { get; set; } = AppLanguage.Chinese;
     public ScreenRegion CaptureRegion { get; set; } = new();
     public ScreenRegion DisplayRegion { get; set; } = new();
@@ -165,9 +165,9 @@ public sealed class AppSettings
     public int OcrScale { get; set; } = 3;
     public TranslationProviderMode TranslationMode { get; set; } = TranslationProviderMode.BuiltInLocal;
     public string ApiBaseUrl { get; set; } = "https://api.deepseek.com";
-    public string ApiModel { get; set; } = "deepseek-v4-flash";
+    public string ApiModel { get; set; } = "deepseek-flash";
     public string VisionApiModel { get; set; } = DeepSeekVisionOcrService.ModelName;
-    public string VoicePreset { get; set; } = EdgeNeuralSpeechClient.DefaultChineseVoice;
+    public string VoicePreset { get; set; } = WindowsOneCoreSpeechClient.DefaultChinesePreset;
     public bool UrgentAudioCueEnabled { get; set; } = true;
     public string CustomTtsBaseUrl { get; set; } = string.Empty;
     public string CustomTtsModel { get; set; } = OpenAiCompatibleSpeechClient.DefaultModel;

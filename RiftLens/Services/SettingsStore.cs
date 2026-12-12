@@ -137,9 +137,31 @@ public sealed class SettingsStore
                 // v13 introduces zero-key default local translation mode alongside
                 // custom API mode, multi-voice natural presets, and soft urgent cues.
                 settings.TranslationMode = TranslationProviderMode.BuiltInLocal;
-                settings.VoicePreset = EdgeNeuralSpeechClient.DefaultChineseVoice;
+                settings.VoicePreset = WindowsOneCoreSpeechClient.DefaultChinesePreset;
                 settings.UrgentAudioCueEnabled = true;
                 settings.SchemaVersion = 13;
+            }
+            if (settings.SchemaVersion < 14)
+            {
+                // v14 migrates stale DeepSeek experimental model names to official deepseek-flash
+                // and switches default built-in speech from broken Edge v1 DRM (HTTP 403)
+                // to 100% offline Windows OneCore local voices.
+                if (string.Equals(settings.ApiModel, "deepseek-v4-flash", StringComparison.OrdinalIgnoreCase))
+                {
+                    settings.ApiModel = "deepseek-flash";
+                }
+                if (string.Equals(settings.VisionApiModel, "deepseek-v4-flash-vision-exp", StringComparison.OrdinalIgnoreCase))
+                {
+                    settings.VisionApiModel = DeepSeekVisionOcrService.ModelName;
+                }
+                if (string.IsNullOrWhiteSpace(settings.CustomTtsBaseUrl)
+                    && (string.Equals(settings.CustomTtsModel, "tts-1", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(settings.CustomTtsModel, "gpt-4o-mini-tts", StringComparison.OrdinalIgnoreCase)))
+                {
+                    settings.CustomTtsModel = OpenAiCompatibleSpeechClient.DefaultModel;
+                }
+                settings.VoicePreset = MigrateLegacyVoicePreset(settings.VoicePreset);
+                settings.SchemaVersion = 14;
             }
             settings.CaptureRegion ??= new ScreenRegion();
             settings.DisplayRegion ??= new ScreenRegion();
@@ -150,7 +172,7 @@ public sealed class SettingsStore
             }
             if (string.IsNullOrWhiteSpace(settings.ApiModel))
             {
-                settings.ApiModel = "deepseek-v4-flash";
+                settings.ApiModel = "deepseek-flash";
             }
             if (string.IsNullOrWhiteSpace(settings.VisionApiModel))
             {
@@ -172,7 +194,7 @@ public sealed class SettingsStore
             }
             if (string.IsNullOrWhiteSpace(settings.VoicePreset))
             {
-                settings.VoicePreset = EdgeNeuralSpeechClient.DefaultChineseVoice;
+                settings.VoicePreset = WindowsOneCoreSpeechClient.DefaultChinesePreset;
             }
             var supportedPalettes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -253,4 +275,14 @@ public sealed class SettingsStore
             }
         }
     }
+
+    private static string MigrateLegacyVoicePreset(string? preset) =>
+        (preset ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "onecore:kangkang" or "onecore:yaoyao" or "onecore:huihui" or "onecore:auto" or "onecore:en" => preset!.Trim().ToLowerInvariant(),
+            "zh-cn-xiaoyineural" or "zh-cn-liaoning-xiaobeineural" => "onecore:yaoyao",
+            "zh-cn-xiaoxiaoneural" => "onecore:huihui",
+            "en-us-jennyneural" or "en-us-guyneural" or "en-us-arianeural" => "onecore:en",
+            _ => WindowsOneCoreSpeechClient.DefaultChinesePreset
+        };
 }

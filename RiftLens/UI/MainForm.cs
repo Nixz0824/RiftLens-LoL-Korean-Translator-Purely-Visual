@@ -184,7 +184,7 @@ public sealed class MainForm : Form
                 break;
             case SpatialAction.VoicePresetChanged when value is string voicePreset:
                 _settings.VoicePreset = string.IsNullOrWhiteSpace(voicePreset)
-                    ? EdgeNeuralSpeechClient.DefaultChineseVoice
+                    ? WindowsOneCoreSpeechClient.DefaultChinesePreset
                     : voicePreset.Trim();
                 _speech.SetVoicePreset(_settings.VoicePreset);
                 _workspace.VoicePreset = _settings.VoicePreset;
@@ -922,19 +922,17 @@ public sealed class MainForm : Form
 
     private void TestSpeech()
     {
-        _speech.Enqueue(
+        _speech.EnqueuePreview(
             L(
-                "蕾欧娜有些着急，提醒上单及时支援并小心敌方打野。",
-                "Leona urgently asks top to rotate and watch for the enemy jungler."),
+                "蕾欧娜提醒，对面打野 12:13 刷完，HP 很低，快撤退！",
+                "Leona warns, enemy jungler is nearby, fall back!"),
             _settings.SpeechVolume,
             _settings.SpeechRate,
-            8000,
-            true,
-            false,
             _settings.Language);
-        SetStatus(L(
-            "正在连接晓晓神经语音；连接失败时会跳过本次试听，稍后可重试。",
-            "Connecting to Jenny Neural. If the network is unavailable, RiftLens will fall back to a local voice."));
+        SetStatus(string.IsNullOrWhiteSpace(_settings.CustomTtsBaseUrl)
+            ? L("正在使用本机离线语音试听播报。", "Playing preview with local Windows voice.")
+            : L("正在通过自定义语音接口试听播报（失败将自动回退本机离线语音）。",
+                "Playing preview via custom TTS (falls back locally if unreachable)."));
     }
 
     private void HandleTranslation(TranslationResult result)
@@ -1557,7 +1555,7 @@ public sealed class MainForm : Form
         get
         {
             var version = typeof(MainForm).Assembly.GetName().Version;
-            return version is null ? "2.5.0" : version.ToString(3);
+            return version is null ? "2.6.0" : version.ToString(3);
         }
     }
 

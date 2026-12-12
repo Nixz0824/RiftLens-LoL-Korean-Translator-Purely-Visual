@@ -51,9 +51,9 @@ internal sealed class WebWorkspace : UserControl
     public string RegionSummary { get; set; } = "尚未框选需要识别的文字区域";
     public int TranslationMode { get; set; }
     public string ApiBaseUrl { get; set; } = "https://api.deepseek.com";
-    public string ModelName { get; set; } = "deepseek-v4-flash";
+    public string ModelName { get; set; } = "deepseek-flash";
     public string VisionModelName { get; set; } = DeepSeekVisionOcrService.ModelName;
-    public string VoicePreset { get; set; } = EdgeNeuralSpeechClient.DefaultChineseVoice;
+    public string VoicePreset { get; set; } = WindowsOneCoreSpeechClient.DefaultChinesePreset;
     public bool UrgentAudioCueEnabled { get; set; } = true;
     public string CustomTtsBaseUrl { get; set; } = string.Empty;
     public string CustomTtsModel { get; set; } = OpenAiCompatibleSpeechClient.DefaultModel;
@@ -63,7 +63,7 @@ internal sealed class WebWorkspace : UserControl
     public string RecentTranslation { get; set; } = string.Empty;
     public string RecentMeta { get; set; } = string.Empty;
     public string RecentSilenceReason { get; set; } = string.Empty;
-    public string AppVersion { get; set; } = "2.5.0";
+    public string AppVersion { get; set; } = "2.6.0";
     public int ActivePresetIndex { get; set; } = -1;
     public IReadOnlyList<string> PresetNames { get; set; } = Array.Empty<string>();
     public int Volume { get; set; } = 65;

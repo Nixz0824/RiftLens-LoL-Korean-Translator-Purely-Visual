@@ -21,7 +21,7 @@ public interface IVisionOcrService
 /// </summary>
 public sealed class DeepSeekVisionOcrService : IVisionOcrService, IDisposable
 {
-    public const string ModelName = "deepseek-v4-flash-vision-exp";
+    public const string ModelName = "deepseek-flash";
 
     private const string SystemPrompt = """
         Transcribe every visible line of text in the supplied image exactly as written.
