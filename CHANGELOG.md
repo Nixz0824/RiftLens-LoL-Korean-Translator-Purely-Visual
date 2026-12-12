@@ -2,6 +2,28 @@
 
 All notable user-facing changes will be documented here. The project follows a lightweight form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and has not yet promised semantic-version compatibility.
 
+## [2.5.0] - 2026-12-12
+
+### Added
+
+- **Zero-API-key default local translation mode (`BuiltInLocal`) + optional Custom API mode (`CustomApi`)**: RiftLens now works out of the box without configuring any API key (`SettingsSchema` v13). `LocalSmartTranslationService` resolves 30+ high-frequency Korean/English LoL tactical phrases, all 173 official Data Dragon champions, official game terms, and `custom_glossary.json` 100% locally in sub-millisecond time; for unresolved free-form chat it automatically probes a running local Ollama instance (`127.0.0.1:11434`, preferring `qwen3`/`qwen2.5`/`deepseek`/`gemma`/`llama`), and falls back to hero-locked zero-key light translation (gracefully degrading to local glossary output when offline). Advanced users can switch to `CustomApi` or simply save an API key on the home page.
+- **Natural spoken-text rewriting (`SpokenTextNaturalizer`)**: Rewrites stiff subtitle text right before TTS synthesis—suppresses repetitive `"Speaker说，"` prefixes when the same teammate speaks again within 10 seconds, softens framing by urgency (`提醒` for urgent alerts vs light comma for casual chat), expands timestamps (`12:13` → `12分13秒`), cooldowns (`20s` → `20秒`), and residual LoL shorthand (`HP`/`MP`/`CD`/`TP`/`ADC`/`JG`/`SUP`/`MID`/`TOP`/`BOT`), and generates urgency/question-aware `StyleInstruction` prompts for expressive LLM TTS endpoints.
+- **Soft urgent audio cue (`AudioCueGenerator`)**: Synthesizes a gentle 100 ms two-tone sine chime (`659 Hz → 880 Hz` with Hann envelope, 0 external audio files) before high-priority (`Priority >= 3`) player warnings, with a dedicated toggle in WebUI settings.
+- **Multi-voice 96 kbps Edge presets & local TTS auto-probe (`LocalServiceProbe`)**: Added 5 Chinese neural presets (`zh-CN-YunxiNeural` natural male teammate as the new default, `zh-CN-XiaoyiNeural`, `zh-CN-XiaoxiaoNeural`, `zh-CN-YunyangNeural`, `zh-CN-liaoning-XiaobeiNeural`) and 3 English presets (`en-US-JennyNeural`, `en-US-GuyNeural`, `en-US-AriaNeural`), plus a one-click **Detect local TTS** button in WebUI that probes localhost `8880` (`Kokoro-FastAPI`), `9880` (`CosyVoice`), and `5050` without touching external networks.
+
+### Changed
+
+- **Anti-robotic speech pipeline overhaul**:
+  - Upgraded `EdgeNeuralSpeechClient` audio output from `audio-24khz-48kbitrate-mono-mp3` to `audio-24khz-96kbitrate-mono-mp3`, removed the artificial `+4Hz` pitch warp (now natural `+0Hz`), and added dynamic urgency/question speech-rate modulation (`+6%` for urgent alerts, `-5%` for questions).
+  - Updated `LocalSpeechPlanner` to preserve trailing `!`/`！`/`?`/`？` punctuation instead of stripping intonation cues before TTS.
+  - Updated `OpenAiCompatibleSpeechClient` default model to `gpt-4o-mini-tts` and added optional `instructions` style-prompt transmission with cached HTTP 400/422 automatic downgrade for simpler local TTS servers (such as Kokoro-FastAPI).
+  - Expanded `NaturalSpeechService` LRU audio cache key to include `(spokenText, ratePercent, language, priority, voicePreset)`.
+- **Slimmed publish output (`-12.6 MB` / `-16.6%`)**: Added `TrimRedundantPublishAssets` in `RiftLens.csproj` to strip unused `x86/` binaries, duplicate `x64/leptonica*` & `x64/tesseract*` native DLLs (already embedded in `RiftLens.dll`), `.xml` docs, and `.lib` files from publish artifacts—bringing the portable publish folder down from **76.2 MB** to **63.58 MB** (**38.83 MB** zipped).
+
+### Development
+
+- Expanded automated self-test suite from 56 to **62 checks** covering zero-key offline & hero-locked fallback translation, spoken-text naturalization & same-speaker deduplication, multi-voice preset resolution, OpenAI TTS `instructions` 400-downgrade caching, local Ollama/TTS probing, and all new v2.5 WebUI controls.
+
 ## [2.4.0] - 2026-12-12
 
 ### Added

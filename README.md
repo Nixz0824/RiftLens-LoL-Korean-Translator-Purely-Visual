@@ -8,7 +8,7 @@
   <img alt="Platform Windows" src="https://img.shields.io/badge/Windows-10%2F11-082942?style=flat-square">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10.0-7b72ff?style=flat-square">
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-08b982?style=flat-square">
-  <img alt="Version 2.4.0" src="https://img.shields.io/badge/Version-2.4.0-7b72ff?style=flat-square">
+  <img alt="Version 2.5.0" src="https://img.shields.io/badge/Version-2.5.0-7b72ff?style=flat-square">
   <img alt="Status MVP" src="https://img.shields.io/badge/Status-MVP-f0a24b?style=flat-square">
 </div>
 
@@ -17,21 +17,19 @@
 >
 > RiftLens 是作者个人以 vibe coding 方式开发的可运行 MVP，并非 Riot Games 官方产品。使用前请阅读[游戏兼容性与免责声明](#游戏兼容性与免责声明)；低侵入设计不等于零风险承诺。
 
-## RiftLens 2.4 · What Changed / 本次更新
+## RiftLens 2.5 · What Changed / 本次更新
 
-[Download RiftLens 2.4 for Windows x64](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.4.0) · [下载 Windows x64 版 RiftLens 2.4](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.4.0)
+[Download RiftLens 2.5 for Windows x64](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.5.0) · [下载 Windows x64 版 RiftLens 2.5](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.5.0)
 
-- **Upgraded to .NET 10 LTS & 2× faster local OCR. · 升级 .NET 10 LTS，本地 OCR 提速 2 倍以上。** Warm OCR P50 drops by **57–59%** (`29–54 ms → 12–22 ms`), cold OCR P50 drops by **41–48%** (`122–288 ms → 72–157 ms`), and preflight detectors (`ImageChangeDetector` / `VisionUploadGuard`) run **4–11× faster** with **99%+** fewer heap allocations (see [docs/PERFORMANCE-2026-12-12.md](docs/PERFORMANCE-2026-12-12.md)).<br>迁移至 .NET 10 LTS；热态 OCR P50 延迟下降 **57–59%**，冷态新行 OCR 下降 **41–48%**，画面变化检测与遮挡门控提速 **4–11 倍**、托管分配减少 **99%+**（详见 [docs/PERFORMANCE-2026-12-12.md](docs/PERFORMANCE-2026-12-12.md)）。
-- **Configurable OpenAI-compatible Vision & TTS endpoints. · 视觉模型与语音合成接口全面可配置。** Configure your own OpenAI-compatible translation URL/model, Vision OCR model (no longer hardcoded to `deepseek-v4-flash-vision-exp`), and optional `/audio/speech` TTS server (works with OpenAI TTS or local `sherpa-onnx` / `Kokoro-FastAPI`), plus live audio output device selection.<br>可在 WebUI「更多设置」直接配置 OpenAI 兼容翻译地址/模型、自定义视觉模型（不再写死实验模型名）和可选自定义 TTS 接口（支持 OpenAI TTS 或本机 `sherpa-onnx` / `Kokoro-FastAPI`），并支持实时切换音频输出设备。
-- **Short-line translation & TTS audio LRU caching + Edge clock-skew recovery. · 短句翻译与语音双 LRU 缓存 + Edge 语音自恢复。** Recurring short LoL callouts reuse in-memory translations (re-binding the current speaker) and cached audio clips; Edge Neural TTS automatically recovers from 403 clock-skew errors.<br>高频短句翻译与常用语音播报均内置内存 LRU 缓存（减少重复 API 消耗与播报延迟）；Edge 神经语音支持 403 时钟偏差自动校准重试。
-- **Window-targeted 24bpp capture & in-game global hotkeys. · 窗口定向 24bpp 采集与局内快捷键。** Anchored captures prefer DWM-composed window capture (`PrintWindow` with blank-frame fallback) so overlapping windows do not spoil OCR; toggle pause (`Ctrl+Shift+P`) or mute (`Ctrl+Shift+M`) without leaving the game.<br>绑定游戏窗口后优先使用窗口定向采集（防悬浮窗/弹窗遮挡，黑帧自动降级）；新增可选局内全局快捷键 `Ctrl+Shift+P`（暂停/继续）与 `Ctrl+Shift+M`（静音/恢复）。
-- **User custom slang glossary (`custom_glossary.json`). · 支持用户自定义黑话词典。** Drop optional entries into `%LOCALAPPDATA%\RiftLens\custom_glossary.json` to extend official Data Dragon terminology with your favorite KR slang.<br>可在 `%LOCALAPPDATA%\RiftLens\custom_glossary.json` 追加个人常用韩服黑话与缩写映射，无需改代码。
-- **Hangul segmentation fix & challenge-set accuracy gate. · 韩文切词修复与挑战集准确率门禁。** Fixed thin horizontal Hangul stroke splitting on taller fonts and expanded automated checks to **56 tests** including textured-HUD CER and 0% HUD-leak verification.<br>修复大字号韩文细横笔画被切词劈裂的问题；自动化回归扩至 **56 项**，内置纹理背景挑战集 CER 与 HUD 零泄漏门禁。
+- **Zero-API-key default local mode + Custom API dual mode. · 默认本地免 Key 开箱即用，支持高级自定义 API 双模式。** No API key is required to start translating! `LocalSmartTranslationService` resolves 30+ high-frequency LoL Korean tactical callouts, 173 Data Dragon champions, official game terms, and `custom_glossary.json` locally in sub-millisecond time, auto-discovers local Ollama (`127.0.0.1:11434`) for free local LLM translation, and gracefully falls back for free-form chat. Advanced users can switch to **Custom API** (DeepSeek / OpenAI-compatible) or save a key anytime.<br>开箱即可点击开始，**无需自己申请或填写 API Key**：高频韩服战术短语、173 位英雄与官方/自定义词典毫秒级纯本地翻译；自由长句自动探测本机免费 Ollama（`127.0.0.1:11434`）或走英雄名锁定的免 Key 轻译回退（断网亦自动降级纯本地）。高级用户随时可切换「自定义 API」或直接保存 DeepSeek/OpenAI 兼容密钥。
+- **Anti-robotic natural voice overhaul. · 语音播报层全面去机械化升级。** Upgraded built-in neural audio to **96 kbps** (`audio-24khz-96kbitrate-mono-mp3`), removed artificial `+4Hz` pitch warping, preserved `!`/`?` intonation, added `SpokenTextNaturalizer` (suppresses repeated `"Speaker说，"` prefixes within 10 s, softens framing by urgency, expands `12:13`/`20s`/`HP`/`TP`/`JG`), added a gentle 100 ms two-tone chime (`AudioCueGenerator`) before urgent warnings, and introduced **5 Chinese / 3 English voice presets** (defaulting to natural male teammate `zh-CN-YunxiNeural`).<br>内置语音升级为 **96 kbps 高清音质**并移除生硬的 `+4Hz` 变调，保留 `!`/`?` 语调线索；新增 `SpokenTextNaturalizer`（10 秒内同人连续发言自动去重“某某说”、按紧急度柔化播报口吻、将 `12:13`/`20s`/`HP`/`TP`/`JG` 展开为自然中文口语）与紧急轻提示音；内置 **5 款中文 / 3 款英文音色**（默认更像真人开黑队友的**云希**）。
+- **Expressive LLM TTS (`instructions`) & one-click local TTS probe. · 支持大模型语气指令与本机语音一键探测。** Custom OpenAI-compatible TTS now defaults to `gpt-4o-mini-tts` and sends priority/question-aware `instructions` (with cached 400/422 auto-downgrade for simpler servers). Click **Detect local TTS** in settings to auto-connect local `Kokoro-FastAPI` (`8880`) or `CosyVoice` (`9880`).<br>自定义 OpenAI 兼容 TTS 默认适配 `gpt-4o-mini-tts` 并按紧急/疑问自动发送 `instructions` 语气指令（不兼容服务端自动 400 降级缓存）；支持一键探测本机 `Kokoro-FastAPI` / `CosyVoice` 本地神经语音。
+- **16.6% smaller portable package (`76.2 MB → 63.58 MB`, `38.83 MB` zip). · 便携发布包瘦身 16.6%。** Stripped redundant Tesseract `x86`/duplicate `x64` DLLs and doc XMLs from publish output without losing any functionality; automated verification expanded to **62 C# self-tests** plus bilingual WebUI checks.<br>发布时自动剔除重复的 `x86`/`x64` 原生库与文档 XML，便携版体积由 **76.2 MB** 降至 **63.58 MB**（压缩包仅 **38.83 MB**）；自动化自检扩至 **62 项** + 双语 WebUI 交互测试。
 
 > [!NOTE]
-> 2.4 builds on the 2.3 local-first privacy architecture and remains a personal open-source project under the MIT License. Vision mode is still opt-in and off by default.
+> 2.5 builds on the 2.4 (.NET 10 LTS, 2× faster local OCR, window-targeted 24bpp capture, global hotkeys, LRU caches) local-first privacy architecture under the MIT License. Vision mode remains opt-in and off by default.
 >
-> 2.4 延续 2.3 的本地优先隐私边界，基于 MIT 协议开源。Vision 模式默认关闭，仅在用户主动选择并同意后启用。
+> 2.5 延续 2.4（.NET 10 LTS、本地 OCR 提速 2 倍以上、窗口定向采集、局内快捷键、双 LRU 缓存）的本地优先隐私边界，基于 MIT 协议开源。Vision 模式默认关闭，仅在用户主动选择并同意后启用。
 
 ## At a Glance · 一眼看懂
 
@@ -69,7 +67,7 @@ RiftLens 是一款面向 **LOL 韩服游戏聊天、英雄选择聊天和直播�
 - **Evidence-checked turn narration. · 有证据校验的轮次播报。** Consecutive messages from the same player are aggregated, but a summary may be spoken only when its evidence, numbers, negation, and action claims can be checked against the source text. Otherwise RiftLens keeps the literal overlay and stays silent.<br>同一玩家连续发言会聚合，但只有证据、数字、否定和行动描述都能对照原文时才允许播报；否则保留逐条直译字幕并静音。
 - **Civilised, but keeps the emotion. · 文明化但不抹掉情绪。** Normal communication keeps its original meaning; hostile content has specific attacks removed while retaining available tactical information and approximate emotional tone.<br>正常沟通保留原意；不友善内容删除具体攻击措辞，仍尽量保留其中可用的战术信息和大致情绪。
 - **Official regional champion identities. · 官方多地区英雄实体。** Built-in Data Dragon 16.14.1 mapping for 173 champions across Korean, Simplified Chinese, Traditional Chinese (`zh_TW`), and English; constrained one-character HUD OCR variants resolve to one stable champion ID, otherwise RiftLens keeps the generic “teammate” label.<br>内置 Data Dragon 16.14.1 的 173 名英雄韩文、简体中文、繁体中文（`zh_TW`）与英文映射；只在 HUD 固定字段中对唯一近形字进行官方 ID 归一化，无法确认时仍称“队友”。
-- **Stable neural voice. · 稳定神经语音。** Chinese is locked to `zh-CN-XiaoxiaoNeural`: if Xiaoxiao is temporarily unavailable, that item is skipped and retried later instead of changing timbre. English `en-US-JennyNeural` retains a local Windows fallback.<br>中文固定使用 `zh-CN-XiaoxiaoNeural`；晓晓暂时不可用时跳过本条并稍后重试，不再自动换成其他音色。英文 `en-US-JennyNeural` 保留 Windows 本地回退。
+- **Natural multi-voice neural speech. · 自然多音色神经语音。** Ships with 96 kbps neural presets (`zh-CN-YunxiNeural` natural male teammate by default, plus Xiaoyi, Xiaoxiao, Yunyang, Xiaobei, and English Jenny/Guy/Aria), natural spoken-text rewriting (same-speaker dedup, cooldown/shorthand expansion), soft urgent chimes, and optional OpenAI `gpt-4o-mini-tts` (`instructions`) or localhost `Kokoro-FastAPI` / `CosyVoice` integration.<br>内置 96 kbps 多音色自然神经语音（默认更像开黑队友的云希，可选晓伊/晓晓/云扬/晓北及英文音色），配合口语自然化重写、紧急轻提示音，并支持接入 `gpt-4o-mini-tts`（含语气指令）或本机 `Kokoro-FastAPI` / `CosyVoice`。
 - **Never steals game focus. · 不抢游戏焦点。** The translation overlay is non-activating, mouse-transparent, and excluded from screen capture. A compact floating control keeps pause/resume, volume, and drag close at hand.<br>译文层不激活、鼠标穿透并排除自身截图；紧凑悬浮控件只保留暂停/继续、音量与拖动。
 - **Bilingual Chinese–English. · 中英双语。** UI, AI output, tactical signals, history column headers, and voice language switch together, with automated bilingual interaction checks.<br>界面、AI 输出、战术信号、历史列名和语音语言统一切换，并有双语交互自动化检查。
 
@@ -102,9 +100,9 @@ Full details in [PRIVACY.md](PRIVACY.md). Using online translation or online spe
 - **Smaller publish output** requires .NET 10 Desktop Runtime; the self-contained publish output does **not** need a preinstalled .NET.<br>小体积发布包需要 .NET 10 Desktop Runtime；自包含发布包不需要预装 .NET。
 - **Borderless window mode is recommended** for games. Exclusive fullscreen does not guarantee third-party overlays can display.<br>游戏推荐无边框窗口模式。独占全屏不保证能显示第三方悬浮层。
 
-### Download 2.4 · 下载 2.4
+### Download 2.5 · 下载 2.5
 
-Open the [v2.4.0 release page](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.4.0), download `RiftLens-2.4.0-win-x64.zip`, extract the complete folder, and run `RiftLens.exe`. Keep the packaged `WebUI` folder beside the executable.<br>打开 [v2.4.0 Release 页面](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.4.0)，下载并完整解压 `RiftLens-2.4.0-win-x64.zip`，再运行 `RiftLens.exe`；请保留程序旁边随包提供的 `WebUI` 文件夹。
+Open the [v2.5.0 release page](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.5.0), download `RiftLens-2.5.0-win-x64.zip`, extract the complete folder, and run `RiftLens.exe`. Keep the packaged `WebUI` folder beside the executable.<br>打开 [v2.5.0 Release 页面](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.5.0)，下载并完整解压 `RiftLens-2.5.0-win-x64.zip`，再运行 `RiftLens.exe`；请保留程序旁边随包提供的 `WebUI` 文件夹。
 
 ### Build from Source · 从源码运行
 
@@ -123,7 +121,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./run.ps1
 
 1. **Select a recognition region** on the home page — frame only the chat or text you want translated.<br>在首页选择 **框选翻译识别区**，只圈住聊天或需要翻译的文字。
 2. **Wait for the built-in OCR** to show ready.<br>等待内置 OCR 显示就绪。
-3. **Configure an OpenAI Chat Completions-compatible endpoint** reachable from your network, along with your model name and API Key.<br>配置可从中国大陆网络访问的 OpenAI Chat Completions 兼容地址、模型与自己的 API Key。
+3. **(Optional) Switch to Custom API** only if you want an external LLM (DeepSeek / OpenAI-compatible). By default, **Built-in Local (Zero-Key)** mode is ready immediately and also auto-detects local Ollama if running.<br>（可选）默认 **本地免 Key 模式** 开箱即用（若本机运行 Ollama 还会自动接入免费大模型）；如需更细腻的长句润色，再在首页填写自己的 DeepSeek / OpenAI 兼容 API Key 切换至自定义模式。
 4. **Click Start Translation** and return to your game. The first scan only establishes a screen-text baseline — it will not suddenly narrate old messages.<br>点击 **开始翻译** 后返回游戏；首次扫描只建立屏幕历史基线，不会突然播报旧消息。
 5. **Check the translation-history card** to compare "OCR Raw" against the translation, and verify your HUD scale, chat font size and capture region are appropriate.<br>在主页翻译记录卡片中对照“OCR 识别原文”和译文，检查 HUD 缩放、聊天字号与框选范围是否合适。
 
