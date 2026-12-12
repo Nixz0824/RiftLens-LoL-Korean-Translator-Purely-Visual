@@ -125,16 +125,16 @@ internal static class AuditFixRegressionChecks
             Require(loaded.SpeechVolume == 42, "Valid settings were lost when null properties were present.");
             Require(loaded.CustomThemeColor == "#6f7f91" && loaded.InterfacePalette == "porcelain",
                 "Null palette properties did not fall back cleanly.");
-            Require(loaded.ApiBaseUrl == "https://api.deepseek.com" && loaded.ApiModel == "deepseek-v4-flash",
+            Require(loaded.ApiBaseUrl == "https://api.deepseek.com" && loaded.ApiModel == "deepseek-flash",
                 "Null API endpoint properties did not fall back cleanly.");
             Require(loaded.VisionApiModel == DeepSeekVisionOcrService.ModelName,
                 "Missing VisionApiModel did not fall back to default.");
             Require(loaded.CustomTtsBaseUrl == string.Empty && loaded.CustomTtsModel == OpenAiCompatibleSpeechClient.DefaultModel,
                 "Missing CustomTts properties did not fall back cleanly.");
             Require(loaded.TranslationMode == TranslationProviderMode.BuiltInLocal
-                && loaded.VoicePreset == EdgeNeuralSpeechClient.DefaultChineseVoice
+                && loaded.VoicePreset == WindowsOneCoreSpeechClient.DefaultChinesePreset
                 && loaded.UrgentAudioCueEnabled,
-                "Missing v2.5 translation/voice defaults did not fall back cleanly.");
+                "Missing v2.6 translation/voice defaults did not fall back cleanly.");
             Require(loaded.OutputDeviceIndex == -1,
                 "Out-of-range output device index was not normalized properly.");
         }
@@ -340,16 +340,18 @@ internal static class AuditFixRegressionChecks
         using var handler = new CompatibilityStubHandler((_, uri) =>
         {
             Interlocked.Increment(ref fallbackCalls);
+            Require(uri.Host.Equals("api.mymemory.translated.net", StringComparison.OrdinalIgnoreCase),
+                $"Zero-key fallback must use documented MyMemory API (not Google), got: {uri}");
             var query = uri.Query;
             if (query.Contains("error_case", StringComparison.OrdinalIgnoreCase))
             {
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
             }
-            // Simulate Google GTX returning translated sentence while keeping hero placeholder H0X intact.
-            var gtxJson = """[[["H0X 准备从河道包抄后排","H0X 강가에서 뒤로 돌아가요",null,null,10]],null,"ko"]""";
+            // Simulate MyMemory returning translated sentence while keeping hero placeholder H0X intact.
+            var myMemoryJson = """{"responseData":{"translatedText":"H0X 准备从河道包抄后排","match":0.9},"quotaFinished":false}""";
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(gtxJson, Encoding.UTF8, "application/json")
+                Content = new StringContent(myMemoryJson, Encoding.UTF8, "application/json")
             };
         });
 
@@ -357,17 +359,19 @@ internal static class AuditFixRegressionChecks
 
         // 1. High-frequency Korean LoL phrases + hero names resolve 100% locally with zero HTTP calls.
         var localOnly = await service.TranslateAsync(new TranslationRequest(
-            new[] { "레오나 점멸 빠졌어요 후퇴하세요" },
+            new[] { "레오나 점멸 빠졌어요 후퇴하세요", "미드 노플", "라인 밀고 용 치자" },
             Array.Empty<HeroMention>(),
             SpeechFilterLevel.Standard,
             64,
             "阿狸",
             true,
             AppLanguage.Chinese), CancellationToken.None);
-        Require(fallbackCalls == 0, $"Offline LoL phrase should not trigger online fallback (got {fallbackCalls} calls).");
+        Require(fallbackCalls == 0, $"Offline LoL phrases should not trigger online fallback (got {fallbackCalls} calls).");
         Require(localOnly.DisplayLines[0].Contains("蕾欧娜", StringComparison.Ordinal)
-            && localOnly.DisplayLines[0].Contains("没闪现", StringComparison.Ordinal),
-            $"Unexpected offline LoL phrase output: {localOnly.DisplayLines[0]}");
+            && localOnly.DisplayLines[0].Contains("没闪现", StringComparison.Ordinal)
+            && localOnly.DisplayLines[1].Contains("中路没闪现", StringComparison.Ordinal)
+            && localOnly.DisplayLines[2].Contains("推完线再打小龙", StringComparison.Ordinal),
+            $"Unexpected offline LoL phrase output: {string.Join(" | ", localOnly.DisplayLines)}");
         Require(localOnly.DisplayTranslation.StartsWith("阿狸：", StringComparison.Ordinal),
             $"Speaker binding missing on local translation: {localOnly.DisplayTranslation}");
 
@@ -544,6 +548,28 @@ internal static class AuditFixRegressionChecks
         var tts = await LocalServiceProbe.TryDetectLocalTtsAsync(CancellationToken.None, ttsHandler);
         Require(tts is not null && tts.BaseUrl == "http://127.0.0.1:8880/v1" && tts.Model == "kokoro",
             $"Local TTS probe did not detect Kokoro on port 8880: {tts}");
+    }
+
+    public static async Task WindowsOneCoreSynthesizesRealOfflineWavAsync()
+    {
+        var voices = WindowsOneCoreSpeechClient.ListInstalledVoices();
+        Require(voices.Count > 0, "Expected at least one Windows OneCore voice on Windows 10/11.");
+
+        var client = new WindowsOneCoreSpeechClient();
+        var req = new SpeechSynthesisRequest(
+            "蕾欧娜提醒，对面打野十二分十三秒刷完，快撤退！",
+            RatePercent: 8,
+            Language: AppLanguage.Chinese,
+            Priority: 3,
+            VoicePreset: WindowsOneCoreSpeechClient.DefaultChinesePreset);
+        var wav = await client.SynthesizeAsync(req, CancellationToken.None);
+        Require(NaturalSpeechService.IsWavHeader(wav) && wav.Length > 10_000,
+            $"Windows OneCore speech did not return valid RIFF/WAVE audio (len={wav.Length}).");
+
+        var ssml = WindowsOneCoreSpeechClient.BuildSsml(req, "zh-CN");
+        Require(ssml.Contains("<break time=\"115ms\"/>", StringComparison.Ordinal)
+            && ssml.Contains("rate='+16%'", StringComparison.Ordinal),
+            $"OneCore SSML missing natural pause or urgent rate boost: {ssml}");
     }
 
     private static void Require(bool condition, string message)

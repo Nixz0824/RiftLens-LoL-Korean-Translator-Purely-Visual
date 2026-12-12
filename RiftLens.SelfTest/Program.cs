@@ -464,6 +464,7 @@ await CheckAsync("免 Key 默认本地翻译与英雄名锁定回退", AuditFixR
 await CheckAsync("语音自然化重写、同人去重与多音色解析", AuditFixRegressionChecks.SpokenTextNaturalizerAndVoicePresetsAsync);
 await CheckAsync("OpenAI TTS 语气指令发送与 400 自动降级缓存", AuditFixRegressionChecks.OpenAiSpeechClientInstructionsDowngradeAsync);
 await CheckAsync("本机 Ollama 与本地 TTS 服务自动探测", AuditFixRegressionChecks.LocalServiceProbeDetectsOllamaAndTtsAsync);
+await CheckAsync("Windows OneCore 本机离线 WAV 语音真实合成", AuditFixRegressionChecks.WindowsOneCoreSynthesizesRealOfflineWavAsync);
 
 await CheckAsync("英雄中韩映射", async () =>
 {
@@ -1387,11 +1388,13 @@ await CheckAsync("设置持久化", async () =>
     Require(loaded.OutputMode == OutputMode.VoiceOnly, "输出模式未保存");
     Require(loaded.SpeechVolume == 42, "语音音量未保存");
     Require(loaded.OcrScale == 3, "旧版 OCR 放大倍数未迁移到聊天优化值");
-    Require(loaded.SchemaVersion == 13, "旧版设置未迁移到最新版本（v13）");
+    Require(loaded.SchemaVersion == 14, "旧版设置未迁移到最新版本（v14）");
     Require(loaded.TranslationMode == TranslationProviderMode.BuiltInLocal
-        && loaded.VoicePreset == EdgeNeuralSpeechClient.DefaultChineseVoice
+        && loaded.ApiModel == "deepseek-flash"
+        && loaded.VisionApiModel == DeepSeekVisionOcrService.ModelName
+        && loaded.VoicePreset == WindowsOneCoreSpeechClient.DefaultChinesePreset
         && loaded.UrgentAudioCueEnabled,
-        "旧版设置迁移后未采用 v2.5 默认免 Key 本地翻译与自然音色配置");
+        "旧版设置迁移后未采用 v2.6 默认免 Key 本地翻译、deepseek-flash 与离线 OneCore 音色配置");
     Require(loaded.GlobalHotkeysEnabled, "旧版设置迁移后全局快捷键未采用默认开启");
     Require(!loaded.TacticalSignalEnabled
         && !loaded.KillEventEnabled
