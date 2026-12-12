@@ -131,6 +131,10 @@ internal static class AuditFixRegressionChecks
                 "Missing VisionApiModel did not fall back to default.");
             Require(loaded.CustomTtsBaseUrl == string.Empty && loaded.CustomTtsModel == OpenAiCompatibleSpeechClient.DefaultModel,
                 "Missing CustomTts properties did not fall back cleanly.");
+            Require(loaded.TranslationMode == TranslationProviderMode.BuiltInLocal
+                && loaded.VoicePreset == EdgeNeuralSpeechClient.DefaultChineseVoice
+                && loaded.UrgentAudioCueEnabled,
+                "Missing v2.5 translation/voice defaults did not fall back cleanly.");
             Require(loaded.OutputDeviceIndex == -1,
                 "Out-of-range output device index was not normalized properly.");
         }
@@ -327,6 +331,219 @@ internal static class AuditFixRegressionChecks
             $"Challenge-set classification accuracy too low: {summary.ClassificationAccuracy:P1}");
         Require(summary.HudLeakRate == 0,
             $"HUD/system lines leaked into PlayerChat: {summary.HudLeakRate:P1}");
+    }
+
+    public static async Task LocalSmartTranslationOfflineAndZeroKeyFallbackAsync()
+    {
+        var heroes = await HeroDictionary.LoadAsync();
+        var fallbackCalls = 0;
+        using var handler = new CompatibilityStubHandler((_, uri) =>
+        {
+            Interlocked.Increment(ref fallbackCalls);
+            var query = uri.Query;
+            if (query.Contains("error_case", StringComparison.OrdinalIgnoreCase))
+            {
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            }
+            // Simulate Google GTX returning translated sentence while keeping hero placeholder H0X intact.
+            var gtxJson = """[[["H0X 准备从河道包抄后排","H0X 강가에서 뒤로 돌아가요",null,null,10]],null,"ko"]""";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(gtxJson, Encoding.UTF8, "application/json")
+            };
+        });
+
+        using var service = new LocalSmartTranslationService(heroes, allowZeroKeyOnlineFallback: true, fallbackHandler: handler);
+
+        // 1. High-frequency Korean LoL phrases + hero names resolve 100% locally with zero HTTP calls.
+        var localOnly = await service.TranslateAsync(new TranslationRequest(
+            new[] { "레오나 점멸 빠졌어요 후퇴하세요" },
+            Array.Empty<HeroMention>(),
+            SpeechFilterLevel.Standard,
+            64,
+            "阿狸",
+            true,
+            AppLanguage.Chinese), CancellationToken.None);
+        Require(fallbackCalls == 0, $"Offline LoL phrase should not trigger online fallback (got {fallbackCalls} calls).");
+        Require(localOnly.DisplayLines[0].Contains("蕾欧娜", StringComparison.Ordinal)
+            && localOnly.DisplayLines[0].Contains("没闪现", StringComparison.Ordinal),
+            $"Unexpected offline LoL phrase output: {localOnly.DisplayLines[0]}");
+        Require(localOnly.DisplayTranslation.StartsWith("阿狸：", StringComparison.Ordinal),
+            $"Speaker binding missing on local translation: {localOnly.DisplayTranslation}");
+
+        // 2. Free-form Korean sentence uses hero-locked zero-key fallback + caches repeated calls.
+        var freeFormReq = new TranslationRequest(
+            new[] { "레오나 강가에서 뒤로 돌아가요" },
+            Array.Empty<HeroMention>(),
+            SpeechFilterLevel.Standard,
+            64,
+            "阿狸",
+            true,
+            AppLanguage.Chinese);
+        var online1 = await service.TranslateAsync(freeFormReq, CancellationToken.None);
+        var online2 = await service.TranslateAsync(freeFormReq, CancellationToken.None);
+        Require(fallbackCalls == 1, $"Expected zero-key fallback to hit LRU cache on repeat (got {fallbackCalls} calls).");
+        Require(online1.DisplayLines[0].Contains("蕾欧娜", StringComparison.Ordinal)
+            && online1.DisplayLines[0].Contains("河道包抄", StringComparison.Ordinal)
+            && online2.DisplayLines[0] == online1.DisplayLines[0],
+            $"Hero-locked zero-key translation failed: {online1.DisplayLines[0]}");
+
+        // 3. When fallback HTTP fails, degrade gracefully to local glossary output without throwing.
+        var degraded = await service.TranslateAsync(new TranslationRequest(
+            new[] { "레오나 error_case 가세요" },
+            Array.Empty<HeroMention>(),
+            SpeechFilterLevel.Standard,
+            64,
+            string.Empty,
+            false,
+            AppLanguage.Chinese), CancellationToken.None);
+        Require(degraded.DisplayLines[0].Contains("蕾欧娜", StringComparison.Ordinal),
+            $"Offline degradation lost local champion mapping: {degraded.DisplayLines[0]}");
+    }
+
+    public static Task SpokenTextNaturalizerAndVoicePresetsAsync()
+    {
+        string? lastSpeaker = null;
+        var lastAt = DateTimeOffset.MinValue;
+        var t0 = new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+
+        // Urgent callout: softens prefix to "提醒", expands timestamp/cooldown/shorthand.
+        var urgent = SpokenTextNaturalizer.PrepareForSpeech(
+            "蕾欧娜说，对面JG 12:13刷完，HP很低，20s后有TP！",
+            AppLanguage.Chinese,
+            priority: 3,
+            ref lastSpeaker,
+            ref lastAt,
+            t0);
+        Require(urgent.SpokenText.StartsWith("蕾欧娜提醒，", StringComparison.Ordinal),
+            $"Urgent prefix did not naturalize: {urgent.SpokenText}");
+        Require(urgent.SpokenText.Contains("打野", StringComparison.Ordinal)
+            && urgent.SpokenText.Contains("12分13秒", StringComparison.Ordinal)
+            && urgent.SpokenText.Contains("血量", StringComparison.Ordinal)
+            && urgent.SpokenText.Contains("20秒", StringComparison.Ordinal)
+            && urgent.SpokenText.Contains("传送", StringComparison.Ordinal),
+            $"TTS pronunciation expansion incomplete: {urgent.SpokenText}");
+        Require(!string.IsNullOrWhiteSpace(urgent.StyleInstruction)
+            && urgent.StyleInstruction.Contains("紧迫", StringComparison.Ordinal),
+            $"Missing urgent style instruction: {urgent.StyleInstruction}");
+
+        // Same speaker within 10s: suppresses redundant "蕾欧娜说，" prefix.
+        var followUp = SpokenTextNaturalizer.PrepareForSpeech(
+            "蕾欧娜说，快撤退！",
+            AppLanguage.Chinese,
+            priority: 3,
+            ref lastSpeaker,
+            ref lastAt,
+            t0.AddSeconds(4));
+        Require(followUp.SpokenText == "快撤退！",
+            $"Same-speaker prefix was not deduplicated within window: {followUp.SpokenText}");
+
+        // Neutral question from another speaker: uses softer "阿狸，..." + questioning instruction.
+        var casual = SpokenTextNaturalizer.PrepareForSpeech(
+            "阿狸说，能打小龙吗？",
+            AppLanguage.Chinese,
+            priority: 1,
+            ref lastSpeaker,
+            ref lastAt,
+            t0.AddSeconds(6));
+        Require(casual.SpokenText == "阿狸，能打小龙吗？",
+            $"Neutral speaker prefix did not soften: {casual.SpokenText}");
+        Require(!string.IsNullOrWhiteSpace(casual.StyleInstruction)
+            && casual.StyleInstruction.Contains("询问", StringComparison.Ordinal),
+            $"Missing questioning style instruction: {casual.StyleInstruction}");
+
+        // Edge voice preset resolution & cross-language fallback.
+        var defaultZh = EdgeNeuralSpeechClient.ResolveVoice(null, AppLanguage.Chinese);
+        var xiaoyi = EdgeNeuralSpeechClient.ResolveVoice("zh-CN-XiaoyiNeural", AppLanguage.Chinese);
+        var crossLang = EdgeNeuralSpeechClient.ResolveVoice("zh-CN-YunxiNeural", AppLanguage.English);
+        Require(defaultZh.FullVoiceName.Contains("YunxiNeural", StringComparison.Ordinal),
+            $"Unexpected default Chinese voice: {defaultZh.FullVoiceName}");
+        Require(xiaoyi.FullVoiceName.Contains("XiaoyiNeural", StringComparison.Ordinal),
+            $"Selected Xiaoyi preset was not resolved: {xiaoyi.FullVoiceName}");
+        Require(crossLang.Locale == "en-US" && crossLang.FullVoiceName.Contains("JennyNeural", StringComparison.Ordinal),
+            $"Cross-language preset did not fall back safely: {crossLang}");
+        return Task.CompletedTask;
+    }
+
+    public static async Task OpenAiSpeechClientInstructionsDowngradeAsync()
+    {
+        var totalCalls = 0;
+        var seenInstructions = 0;
+        using var handler = new CompatibilityStubHandler((body, _) =>
+        {
+            totalCalls++;
+            if (body.Contains("\"instructions\"", StringComparison.Ordinal))
+            {
+                seenInstructions++;
+                return new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("{\"error\":\"unknown field instructions\"}", Encoding.UTF8, "application/json")
+                };
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(new byte[] { 0x49, 0x44, 0x33, 0x04, 0x01 })
+            };
+        });
+
+        using var client = new OpenAiCompatibleSpeechClient(
+            "http://127.0.0.1:8880/v1",
+            apiKey: null,
+            model: "kokoro",
+            voice: "zf_xiaoxiao",
+            handler: handler);
+        var req = new SpeechSynthesisRequest(
+            "中路没闪",
+            12,
+            AppLanguage.Chinese,
+            Priority: 3,
+            VoicePreset: null,
+            StyleInstruction: "用自然的开黑队友语气播报。");
+        var first = await client.SynthesizeAsync(req, CancellationToken.None);
+        var second = await client.SynthesizeAsync(req, CancellationToken.None);
+
+        Require(first.Length == 5 && second.Length == 5, "Audio bytes were not returned after instructions downgrade.");
+        Require(seenInstructions == 1 && totalCalls == 3,
+            $"Expected instructions downgrade to be cached (seenInstructions=1, totalCalls=3), got seen={seenInstructions}, calls={totalCalls}.");
+    }
+
+    public static async Task LocalServiceProbeDetectsOllamaAndTtsAsync()
+    {
+        using var ollamaHandler = new CompatibilityStubHandler((_, uri) =>
+        {
+            Require(uri.ToString() == "http://127.0.0.1:11434/api/tags", $"Unexpected Ollama probe URI: {uri}");
+            var json = """
+                {
+                  "models": [
+                    { "name": "nomic-embed-text:latest" },
+                    { "name": "llama3.2:3b" },
+                    { "name": "qwen3:8b" }
+                  ]
+                }
+                """;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            };
+        });
+        var ollama = await LocalServiceProbe.TryDetectOllamaAsync(CancellationToken.None, ollamaHandler);
+        Require(ollama is not null && ollama.Model == "qwen3:8b" && ollama.BaseUrl == "http://127.0.0.1:11434/v1",
+            $"Ollama probe did not prefer qwen3 over llama3/embed: {ollama}");
+
+        using var ttsHandler = new CompatibilityStubHandler((_, uri) =>
+        {
+            if (uri.Port == 8880)
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"data\":[]}", Encoding.UTF8, "application/json")
+                };
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        var tts = await LocalServiceProbe.TryDetectLocalTtsAsync(CancellationToken.None, ttsHandler);
+        Require(tts is not null && tts.BaseUrl == "http://127.0.0.1:8880/v1" && tts.Model == "kokoro",
+            $"Local TTS probe did not detect Kokoro on port 8880: {tts}");
     }
 
     private static void Require(bool condition, string message)

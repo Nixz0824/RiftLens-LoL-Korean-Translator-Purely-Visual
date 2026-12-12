@@ -460,6 +460,10 @@ await CheckAsync("OpenAI 兼容 TTS 客户端协议与路径规范化", AuditFix
 await CheckAsync("用户自定义词表热加载与替换", AuditFixRegressionChecks.CustomGlossaryReloadsAndAppliesUserSlangAsync);
 await CheckAsync("局内全局快捷键消息匹配与安全释放", AuditFixRegressionChecks.GlobalHotkeyMessageMatchingAsync);
 await CheckAsync("挑战集 OCR 字符错误率与 HUD 零泄漏门禁", AuditFixRegressionChecks.ChallengeSetOcrAndClassificationGateAsync);
+await CheckAsync("免 Key 默认本地翻译与英雄名锁定回退", AuditFixRegressionChecks.LocalSmartTranslationOfflineAndZeroKeyFallbackAsync);
+await CheckAsync("语音自然化重写、同人去重与多音色解析", AuditFixRegressionChecks.SpokenTextNaturalizerAndVoicePresetsAsync);
+await CheckAsync("OpenAI TTS 语气指令发送与 400 自动降级缓存", AuditFixRegressionChecks.OpenAiSpeechClientInstructionsDowngradeAsync);
+await CheckAsync("本机 Ollama 与本地 TTS 服务自动探测", AuditFixRegressionChecks.LocalServiceProbeDetectsOllamaAndTtsAsync);
 
 await CheckAsync("英雄中韩映射", async () =>
 {
@@ -1383,7 +1387,11 @@ await CheckAsync("设置持久化", async () =>
     Require(loaded.OutputMode == OutputMode.VoiceOnly, "输出模式未保存");
     Require(loaded.SpeechVolume == 42, "语音音量未保存");
     Require(loaded.OcrScale == 3, "旧版 OCR 放大倍数未迁移到聊天优化值");
-    Require(loaded.SchemaVersion == 12, "旧版设置未迁移到最新版本（v12）");
+    Require(loaded.SchemaVersion == 13, "旧版设置未迁移到最新版本（v13）");
+    Require(loaded.TranslationMode == TranslationProviderMode.BuiltInLocal
+        && loaded.VoicePreset == EdgeNeuralSpeechClient.DefaultChineseVoice
+        && loaded.UrgentAudioCueEnabled,
+        "旧版设置迁移后未采用 v2.5 默认免 Key 本地翻译与自然音色配置");
     Require(loaded.GlobalHotkeysEnabled, "旧版设置迁移后全局快捷键未采用默认开启");
     Require(!loaded.TacticalSignalEnabled
         && !loaded.KillEventEnabled
