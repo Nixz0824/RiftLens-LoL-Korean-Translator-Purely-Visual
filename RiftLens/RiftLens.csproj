@@ -11,7 +11,7 @@
     <ApplicationIcon>Assets\RiftLens.ico</ApplicationIcon>
     <AssemblyName>RiftLens</AssemblyName>
     <RootNamespace>RiftLens</RootNamespace>
-    <Version>2.4.0</Version>
+    <Version>2.5.0</Version>
     <NuGetAudit>false</NuGetAudit>
     <NoWarn>$(NoWarn);WFO1000</NoWarn>
   </PropertyGroup>
@@ -44,5 +44,12 @@
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
   </ItemGroup>
+
+  <Target Name="TrimRedundantPublishAssets" AfterTargets="ComputeFilesToPublish">
+    <!-- Tesseract x64 DLLs are already embedded and extracted at runtime by TesseractFallbackOcrEngine. -->
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.RelativePath)' == 'x86\leptonica-1.82.0.dll' OR '%(ResolvedFileToPublish.RelativePath)' == 'x86\tesseract50.dll' OR '%(ResolvedFileToPublish.RelativePath)' == 'x64\leptonica-1.82.0.dll' OR '%(ResolvedFileToPublish.RelativePath)' == 'x64\tesseract50.dll' OR '%(ResolvedFileToPublish.Extension)' == '.xml' OR '%(ResolvedFileToPublish.Extension)' == '.lib'" />
+    </ItemGroup>
+  </Target>
 
 </Project>
