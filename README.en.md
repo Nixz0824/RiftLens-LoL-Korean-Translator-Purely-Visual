@@ -8,24 +8,24 @@
   <img alt="Platform Windows" src="https://img.shields.io/badge/Windows-10%2F11-082942?style=flat-square">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10.0-7b72ff?style=flat-square">
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-08b982?style=flat-square">
-  <img alt="Version 2.5.0" src="https://img.shields.io/badge/Version-2.5.0-7b72ff?style=flat-square">
+  <img alt="Version 2.6.0" src="https://img.shields.io/badge/Version-2.6.0-7b72ff?style=flat-square">
   <img alt="Status MVP" src="https://img.shields.io/badge/Status-MVP-f0a24b?style=flat-square">
 </div>
 
 > [!IMPORTANT]
 > RiftLens is a working personal MVP, not an official Riot Games product. Read the [compatibility disclaimer](#game-compatibility-and-disclaimer) before use; a low-impact design is not a zero-risk promise.
 
-## RiftLens 2.5
+## RiftLens 2.6
 
-[Download RiftLens 2.5 for Windows x64](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.5.0)
+[Download RiftLens 2.6 for Windows x64](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.6.0)
 
-- **Zero-API-key default local mode + Custom API dual mode.** Works out of the box with no API key required: `LocalSmartTranslationService` translates 30+ high-frequency Korean LoL tactical callouts, 173 Data Dragon champions, official game terms, and `custom_glossary.json` locally in sub-millisecond time, automatically discovers a local Ollama server (`127.0.0.1:11434`) for free local LLM translation, and provides a hero-locked zero-key fallback for free-form chat. Advanced users can switch to **Custom API** or save a DeepSeek/OpenAI-compatible key anytime.
-- **Anti-robotic natural voice overhaul.** Upgraded built-in neural speech to **96 kbps** (`audio-24khz-96kbitrate-mono-mp3`), removed artificial `+4Hz` pitch warping, preserved `!`/`?` intonation, added `SpokenTextNaturalizer` (deduplicates repeated `"Speaker says,"` prefixes within 10 s, softens framing by urgency, expands `12:13`/`20s`/`HP`/`TP`/`JG`), added a gentle 100 ms two-tone chime before urgent warnings (`AudioCueGenerator`), and introduced **5 Chinese / 3 English voice presets** (defaulting to natural male teammate `zh-CN-YunxiNeural`).
-- **Expressive LLM TTS (`instructions`) & one-click local TTS probe.** Custom OpenAI-compatible TTS now defaults to `gpt-4o-mini-tts` and sends priority/question-aware `instructions` (with cached HTTP 400/422 auto-downgrade). Click **Detect local TTS** in settings to auto-connect local `Kokoro-FastAPI` (`8880`) or `CosyVoice` (`9880`).
-- **16.6% smaller portable package (`76.2 MB → 63.58 MB`, `38.83 MB` zip).** Stripped redundant Tesseract `x86`/duplicate `x64` DLLs and doc XMLs from publish output; automated verification expanded to **62 C# self-tests** plus bilingual WebUI checks.
+- **100% offline Windows OneCore voice engine — zero 403, zero VPN, ~50–120 ms.** Replaced the broken unofficial Edge Read Aloud v1 WebSocket default with official Windows 10/11 WinRT `Windows.Media.SpeechSynthesis` (`WindowsOneCoreSpeechClient`) via zero-dependency COM interop (**0 KB extra bloat**). Synthesizes lossless WAV audio in **46–127 ms** offline across `Kangkang` (male default), `Yaoyao`, `Huihui`, and Win11 Natural voices, enhanced with SSML natural pauses, `SpokenTextNaturalizer`, soft urgent chimes, automatic WAV/MP3 decoding, seamless fallback when custom TTS fails, and a one-click **Preview voice** button.
+- **Mainland-China-ready zero-key translation & 110+ offline LoL callouts.** Removed `translate.googleapis.com` (blocked in mainland China / HTTP 429 on shared proxies). Expanded the 100% offline Korean LoL phrase engine to **110+ high-frequency callouts** alongside 173 Data Dragon champions and local Ollama auto-discovery, using the documented public **MyMemory** API as optional zero-key fallback.
+- **One-click mainland-China-direct API & studio neural TTS presets.** Updated DeepSeek default model IDs to official **`deepseek-flash`** and added one-click presets for **DeepSeek**, **SiliconFlow** (free LLM + `CosyVoice2-0.5B` studio neural TTS sharing one key), **Zhipu BigModel (`glm-4-flash` free)**, **Alibaba DashScope**, and **Local Ollama / Kokoro-FastAPI / CosyVoice**.
+- **Slim 63.62 MB portable build (`38.84 MB` zip) & 63 automated checks.** Includes a live offline Windows OneCore WAV synthesis regression check and bilingual WebUI click tests.
 
 > [!NOTE]
-> 2.5 builds on the 2.4 (.NET 10 LTS, 2× faster local OCR, window-targeted 24bpp capture, global hotkeys, LRU caches) local-first privacy architecture under the MIT License. Vision mode remains opt-in and off by default.
+> 2.6 builds on the 2.4/2.5 (.NET 10 LTS, 2× faster local OCR, window-targeted 24bpp capture, global hotkeys, LRU caches, dual-mode zero-key architecture) local-first privacy foundation under the MIT License. Vision mode remains opt-in and off by default.
 
 ## What it is
 
@@ -55,7 +55,7 @@ It does not read game memory, inject into the game, simulate keyboard or mouse i
 - **Evidence-checked speaker turns.** Consecutive lines from one player are grouped, but a summary may be spoken only when its evidence, numbers, negation, and action claims can be checked against the source. Otherwise the literal overlay remains visible and RiftLens stays silent.
 - **Safer speech without erasing emotion.** Normal messages retain meaning. Hostile wording is removed while useful tactics and general emotional tone are preserved where possible.
 - **Official regional champion identities.** A 173-champion Korean, Simplified Chinese, Traditional Chinese (`zh_TW`), and English dictionary based on Data Dragon 16.14.1 maps regional names and constrained one-character HUD OCR variants to one stable champion ID.
-- **Natural multi-voice neural speech.** Ships with 96 kbps neural presets (`zh-CN-YunxiNeural` natural male teammate by default, plus Xiaoyi, Xiaoxiao, Yunyang, Xiaobei, and English Jenny/Guy/Aria), spoken-text naturalization (same-speaker dedup, cooldown/shorthand expansion), soft urgent chimes, and optional OpenAI `gpt-4o-mini-tts` (`instructions`) or localhost `Kokoro-FastAPI` / `CosyVoice` integration.
+- **Offline-first local voice + optional studio neural TTS.** Ships with zero-dependency Windows OneCore local speech (`Kangkang`, `Yaoyao`, `Huihui`, and Win11 Natural voices — 46–127 ms offline WAV, never 403), spoken-text naturalization (same-speaker dedup, cooldown/shorthand expansion), SSML pauses, soft urgent chimes, and one-click presets for SiliconFlow `CosyVoice2-0.5B` or localhost `Kokoro-FastAPI` / `CosyVoice`.
 - **Game-friendly presentation.** The overlay does not activate, is click-through, and is excluded from its own captures. A compact floating control keeps pause/resume, volume, and drag close at hand.
 - **Chinese and English UI.** The interface, AI output, tactical signals, history labels, and voice language switch together and are covered by interaction tests.
 
@@ -86,9 +86,9 @@ See [PRIVACY.md](PRIVACY.md) for the complete bilingual privacy notes. Text sent
 - The smaller build requires .NET 10 Desktop Runtime; the self-contained build does not.
 - Borderless windowed mode is recommended. Third-party overlays are not guaranteed in exclusive fullscreen.
 
-### Download 2.5
+### Download 2.6
 
-Open the [v2.5.0 release page](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.5.0), download `RiftLens-2.5.0-win-x64.zip`, extract the complete folder, and run `RiftLens.exe`. Keep the packaged `WebUI` folder beside the executable.
+Open the [v2.6.0 release page](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.6.0), download `RiftLens-2.6.0-win-x64.zip`, extract the complete folder, and run `RiftLens.exe`. Keep the packaged `WebUI` folder beside the executable.
 
 ### Run from source
 

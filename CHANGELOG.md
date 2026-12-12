@@ -2,6 +2,29 @@
 
 All notable user-facing changes will be documented here. The project follows a lightweight form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and has not yet promised semantic-version compatibility.
 
+## [2.6.0] - 2026-12-12
+
+### Added
+
+- **100% offline Windows OneCore local speech engine (`WindowsOneCoreSpeechClient`)**: Replaced the broken unofficial Edge Read Aloud v1 WebSocket default (which Microsoft rejected with HTTP 403 after the Oct 2026 v2 DRM rotation) with direct, zero-dependency COM/WinRT interop against the official Windows 10/11 `Windows.Media.SpeechSynthesis.SpeechSynthesizer` API. Synthesizes lossless `RIFF/WAVE` audio in **46–127 ms** completely offline with **0 KB extra package bloat**, supporting built-in Chinese OneCore voices (`onecore:kangkang` natural male default, `onecore:yaoyao` lively female, `onecore:huihui` clear female, `onecore:auto` preferring Win11 Natural voices, and `onecore:en`) plus SSML comma pauses (`<break time="115ms"/>`) and urgency-aware rate modulation.
+- **One-click mainland-China-direct provider & neural TTS presets in WebUI**:
+  - Translation API presets (`#api-provider-preset`): **DeepSeek (`deepseek-flash`)**, **SiliconFlow 硅基流动** (free LLM + shared key for CosyVoice2 TTS), **Zhipu BigModel 智谱** (`glm-4-flash` official free model), **Alibaba DashScope 阿里云百炼** (`qwen-turbo`), and **Local Ollama** (`127.0.0.1:11434`).
+  - High-fidelity TTS presets (`#tts-provider-preset`): Built-in offline voice, **SiliconFlow CosyVoice2-0.5B** (mainland-China direct studio neural voice), **Local Kokoro-FastAPI (`8880`)**, and **Local CosyVoice (`9880`)**.
+  - Added an interactive **Preview voice (`#test-speech-button`)** button directly in TTS settings to hear a realistic urgent callout immediately.
+- **Automatic WAV & MP3 audio decoding (`NaturalSpeechService.PlayAudio`)**: Sniffs `RIFF/WAVE` vs MP3 headers so both local Windows OneCore and any OpenAI-compatible TTS server (MP3 or WAV) play seamlessly through NAudio with output-device selection, real-time volume, and automatic fallback to local OneCore if a custom remote TTS endpoint is temporarily unreachable.
+
+### Changed
+
+- **Mainland-China-ready zero-key translation (`LocalSmartTranslationService`)**:
+  - Removed the unofficial `translate.googleapis.com` fallback (blocked in mainland China without VPN and prone to HTTP 429 CAPTCHAs on shared proxies).
+  - Expanded the 100% offline Korean LoL tactical phrase & compound rule engine from 32 to **110+ high-frequency ranked/normal callouts** (lanes, summoner spells, ults, dragon/baron/herald/grubs/atakhan, wards/sweeper, dives, peels, roams, resets, surrender, etc.).
+  - Switched optional zero-key free-form fallback to the official documented **MyMemory** free public API (`api.mymemory.translated.net`) with hero placeholder locking, LRU caching, and silent offline degradation.
+- **Updated DeepSeek default model IDs (`SettingsSchema` v14)**: Migrated stale `deepseek-v4-flash` / `deepseek-v4-flash-vision-exp` defaults to the official **`deepseek-flash`** model (natively supporting both text and vision), migrated `CustomTtsModel` default from `gpt-4o-mini-tts` to `FunAudioLLM/CosyVoice2-0.5B`, and automatically migrated legacy v13 Edge voice presets to matching `onecore:*` presets.
+
+### Development
+
+- Expanded automated self-test suite to **63 checks**, including a live offline `WindowsOneCoreSpeechClient` WAV synthesis verification (`RIFF/WAVE` header + SSML pacing check) and updated WebUI interaction tests for all new provider/TTS presets and voice preview button.
+
 ## [2.5.0] - 2026-12-12
 
 ### Added

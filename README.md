@@ -8,7 +8,7 @@
   <img alt="Platform Windows" src="https://img.shields.io/badge/Windows-10%2F11-082942?style=flat-square">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10.0-7b72ff?style=flat-square">
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-08b982?style=flat-square">
-  <img alt="Version 2.5.0" src="https://img.shields.io/badge/Version-2.5.0-7b72ff?style=flat-square">
+  <img alt="Version 2.6.0" src="https://img.shields.io/badge/Version-2.6.0-7b72ff?style=flat-square">
   <img alt="Status MVP" src="https://img.shields.io/badge/Status-MVP-f0a24b?style=flat-square">
 </div>
 
@@ -17,19 +17,19 @@
 >
 > RiftLens 是作者个人以 vibe coding 方式开发的可运行 MVP，并非 Riot Games 官方产品。使用前请阅读[游戏兼容性与免责声明](#游戏兼容性与免责声明)；低侵入设计不等于零风险承诺。
 
-## RiftLens 2.5 · What Changed / 本次更新
+## RiftLens 2.6 · What Changed / 本次更新
 
-[Download RiftLens 2.5 for Windows x64](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.5.0) · [下载 Windows x64 版 RiftLens 2.5](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.5.0)
+[Download RiftLens 2.6 for Windows x64](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.6.0) · [下载 Windows x64 版 RiftLens 2.6](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.6.0)
 
-- **Zero-API-key default local mode + Custom API dual mode. · 默认本地免 Key 开箱即用，支持高级自定义 API 双模式。** No API key is required to start translating! `LocalSmartTranslationService` resolves 30+ high-frequency LoL Korean tactical callouts, 173 Data Dragon champions, official game terms, and `custom_glossary.json` locally in sub-millisecond time, auto-discovers local Ollama (`127.0.0.1:11434`) for free local LLM translation, and gracefully falls back for free-form chat. Advanced users can switch to **Custom API** (DeepSeek / OpenAI-compatible) or save a key anytime.<br>开箱即可点击开始，**无需自己申请或填写 API Key**：高频韩服战术短语、173 位英雄与官方/自定义词典毫秒级纯本地翻译；自由长句自动探测本机免费 Ollama（`127.0.0.1:11434`）或走英雄名锁定的免 Key 轻译回退（断网亦自动降级纯本地）。高级用户随时可切换「自定义 API」或直接保存 DeepSeek/OpenAI 兼容密钥。
-- **Anti-robotic natural voice overhaul. · 语音播报层全面去机械化升级。** Upgraded built-in neural audio to **96 kbps** (`audio-24khz-96kbitrate-mono-mp3`), removed artificial `+4Hz` pitch warping, preserved `!`/`?` intonation, added `SpokenTextNaturalizer` (suppresses repeated `"Speaker说，"` prefixes within 10 s, softens framing by urgency, expands `12:13`/`20s`/`HP`/`TP`/`JG`), added a gentle 100 ms two-tone chime (`AudioCueGenerator`) before urgent warnings, and introduced **5 Chinese / 3 English voice presets** (defaulting to natural male teammate `zh-CN-YunxiNeural`).<br>内置语音升级为 **96 kbps 高清音质**并移除生硬的 `+4Hz` 变调，保留 `!`/`?` 语调线索；新增 `SpokenTextNaturalizer`（10 秒内同人连续发言自动去重“某某说”、按紧急度柔化播报口吻、将 `12:13`/`20s`/`HP`/`TP`/`JG` 展开为自然中文口语）与紧急轻提示音；内置 **5 款中文 / 3 款英文音色**（默认更像真人开黑队友的**云希**）。
-- **Expressive LLM TTS (`instructions`) & one-click local TTS probe. · 支持大模型语气指令与本机语音一键探测。** Custom OpenAI-compatible TTS now defaults to `gpt-4o-mini-tts` and sends priority/question-aware `instructions` (with cached 400/422 auto-downgrade for simpler servers). Click **Detect local TTS** in settings to auto-connect local `Kokoro-FastAPI` (`8880`) or `CosyVoice` (`9880`).<br>自定义 OpenAI 兼容 TTS 默认适配 `gpt-4o-mini-tts` 并按紧急/疑问自动发送 `instructions` 语气指令（不兼容服务端自动 400 降级缓存）；支持一键探测本机 `Kokoro-FastAPI` / `CosyVoice` 本地神经语音。
-- **16.6% smaller portable package (`76.2 MB → 63.58 MB`, `38.83 MB` zip). · 便携发布包瘦身 16.6%。** Stripped redundant Tesseract `x86`/duplicate `x64` DLLs and doc XMLs from publish output without losing any functionality; automated verification expanded to **62 C# self-tests** plus bilingual WebUI checks.<br>发布时自动剔除重复的 `x86`/`x64` 原生库与文档 XML，便携版体积由 **76.2 MB** 降至 **63.58 MB**（压缩包仅 **38.83 MB**）；自动化自检扩至 **62 项** + 双语 WebUI 交互测试。
+- **100% offline Windows OneCore voice engine — zero 403, zero VPN, ~50–120 ms. · 100% 离线 Windows OneCore 本地语音引擎，彻底告别 Edge 403 静音。** Replaced the broken unofficial Edge Read Aloud v1 WebSocket default with official Windows 10/11 WinRT `Windows.Media.SpeechSynthesis` (`WindowsOneCoreSpeechClient`) via zero-dependency COM interop (**0 KB extra bloat**). Synthesizes lossless WAV audio in **46–127 ms** offline across `Kangkang` (male default), `Yaoyao`, `Huihui`, and Win11 Natural voices, enhanced with SSML natural pauses, `SpokenTextNaturalizer`, soft urgent chimes, automatic WAV/MP3 decoding, seamless fallback when custom TTS fails, and a one-click **Preview voice** button.<br>彻底移除微软已停用（HTTP 403）的非官方 Edge v1 默认通道，改为零依赖直调 Windows 10/11 官方 OneCore 本地语音接口（**0 体积增长、0 网络、永不 403**），**46–127 ms** 离线直出无损 WAV；内置康康（默认男声）/瑶瑶/慧慧及自动优选 Win11 Natural，叠加 SSML 自然停顿、口语重写、紧急轻提示音，并在界面提供一键 **「试听语音」**。
+- **Mainland-China-ready zero-key translation & 110+ offline LoL callouts. · 面向中国大陆优化的免 Key 翻译与 110+ 纯本地韩服战术短语。** Removed `translate.googleapis.com` (blocked in mainland China / HTTP 429 on shared proxies). Expanded the 100% offline Korean LoL phrase engine to **110+ high-frequency callouts** alongside 173 Data Dragon champions and local Ollama auto-discovery, with the documented public **MyMemory** API as optional zero-key fallback.<br>彻底移除大陆无 VPN 不可用且易触发 429 的谷歌接口；内置纯本地韩服战术短语库扩至 **110+ 条**（覆盖分路/闪现/大招/大小龙/巢虫/厄塔汗/视野/越塔/支援/回城等），结合 173 英雄词典与本机 Ollama 自动探测，长句改用公开文档免费的 MyMemory 回退。
+- **One-click mainland-China-direct API & studio neural TTS presets. · 国内直连翻译与高拟真神经语音一键预设。** Updated DeepSeek default model IDs to official **`deepseek-flash`** and added one-click presets for **DeepSeek**, **SiliconFlow 硅基流动** (free LLM + `CosyVoice2-0.5B` studio neural TTS sharing one key), **Zhipu BigModel (`glm-4-flash` free)**, **Alibaba DashScope**, and **Local Ollama / Kokoro-FastAPI / CosyVoice**.<br>修正 DeepSeek 默认模型名为官方最新 **`deepseek-flash`**；WebUI 内置 **DeepSeek**、**硅基流动（免费文本 + 共用 Key 调 CosyVoice2 真人级语音）**、**智谱 GLM-4-Flash（官方免费）**、**阿里云百炼**及**本机 Ollama / Kokoro / CosyVoice** 一键填充预设。
+- **Slim 63.62 MB portable build (`38.84 MB` zip) & 63 automated checks. · 便携包仅 63.62 MB（压缩包 38.84 MB），63 项全量自检通过。** Includes a live offline Windows OneCore WAV synthesis regression check and bilingual WebUI click tests.<br>内置真实离线 OneCore WAV 合成回归验证与双语 WebUI 交互测试，63/63 全绿。
 
 > [!NOTE]
-> 2.5 builds on the 2.4 (.NET 10 LTS, 2× faster local OCR, window-targeted 24bpp capture, global hotkeys, LRU caches) local-first privacy architecture under the MIT License. Vision mode remains opt-in and off by default.
+> 2.6 builds on the 2.4/2.5 (.NET 10 LTS, 2× faster local OCR, window-targeted 24bpp capture, global hotkeys, LRU caches, dual-mode zero-key architecture) local-first privacy foundation under the MIT License. Vision mode remains opt-in and off by default.
 >
-> 2.5 延续 2.4（.NET 10 LTS、本地 OCR 提速 2 倍以上、窗口定向采集、局内快捷键、双 LRU 缓存）的本地优先隐私边界，基于 MIT 协议开源。Vision 模式默认关闭，仅在用户主动选择并同意后启用。
+> 2.6 延续 2.4/2.5（.NET 10 LTS、本地 OCR 提速 2 倍以上、窗口定向采集、局内快捷键、双 LRU 缓存、免 Key 双模式）的本地优先隐私边界，基于 MIT 协议开源。Vision 模式默认关闭，仅在用户主动选择并同意后启用。
 
 ## At a Glance · 一眼看懂
 
@@ -67,7 +67,7 @@ RiftLens 是一款面向 **LOL 韩服游戏聊天、英雄选择聊天和直播�
 - **Evidence-checked turn narration. · 有证据校验的轮次播报。** Consecutive messages from the same player are aggregated, but a summary may be spoken only when its evidence, numbers, negation, and action claims can be checked against the source text. Otherwise RiftLens keeps the literal overlay and stays silent.<br>同一玩家连续发言会聚合，但只有证据、数字、否定和行动描述都能对照原文时才允许播报；否则保留逐条直译字幕并静音。
 - **Civilised, but keeps the emotion. · 文明化但不抹掉情绪。** Normal communication keeps its original meaning; hostile content has specific attacks removed while retaining available tactical information and approximate emotional tone.<br>正常沟通保留原意；不友善内容删除具体攻击措辞，仍尽量保留其中可用的战术信息和大致情绪。
 - **Official regional champion identities. · 官方多地区英雄实体。** Built-in Data Dragon 16.14.1 mapping for 173 champions across Korean, Simplified Chinese, Traditional Chinese (`zh_TW`), and English; constrained one-character HUD OCR variants resolve to one stable champion ID, otherwise RiftLens keeps the generic “teammate” label.<br>内置 Data Dragon 16.14.1 的 173 名英雄韩文、简体中文、繁体中文（`zh_TW`）与英文映射；只在 HUD 固定字段中对唯一近形字进行官方 ID 归一化，无法确认时仍称“队友”。
-- **Natural multi-voice neural speech. · 自然多音色神经语音。** Ships with 96 kbps neural presets (`zh-CN-YunxiNeural` natural male teammate by default, plus Xiaoyi, Xiaoxiao, Yunyang, Xiaobei, and English Jenny/Guy/Aria), natural spoken-text rewriting (same-speaker dedup, cooldown/shorthand expansion), soft urgent chimes, and optional OpenAI `gpt-4o-mini-tts` (`instructions`) or localhost `Kokoro-FastAPI` / `CosyVoice` integration.<br>内置 96 kbps 多音色自然神经语音（默认更像开黑队友的云希，可选晓伊/晓晓/云扬/晓北及英文音色），配合口语自然化重写、紧急轻提示音，并支持接入 `gpt-4o-mini-tts`（含语气指令）或本机 `Kokoro-FastAPI` / `CosyVoice`。
+- **Offline-first local voice + optional studio neural TTS. · 默认纯离线本地语音 + 可选国内直连/本机真人级神经语音。** Ships with zero-dependency Windows OneCore local speech (`Kangkang`, `Yaoyao`, `Huihui`, and Win11 Natural voices — 46–127 ms offline WAV, never 403), natural spoken-text rewriting (same-speaker dedup, cooldown/shorthand expansion), SSML pauses, soft urgent chimes, and one-click presets for SiliconFlow `CosyVoice2-0.5B` or localhost `Kokoro-FastAPI` / `CosyVoice`.<br>默认内置零依赖 Windows OneCore 纯离线语音（康康/瑶瑶/慧慧及自动优选 Win11 Natural，46–127 ms 出声、永不 403），配合口语自然化重写、SSML 停顿与紧急轻提示音；并支持一键接入硅基流动 `CosyVoice2-0.5B` 或本机 `Kokoro-FastAPI` / `CosyVoice` 真人级神经语音。
 - **Never steals game focus. · 不抢游戏焦点。** The translation overlay is non-activating, mouse-transparent, and excluded from screen capture. A compact floating control keeps pause/resume, volume, and drag close at hand.<br>译文层不激活、鼠标穿透并排除自身截图；紧凑悬浮控件只保留暂停/继续、音量与拖动。
 - **Bilingual Chinese–English. · 中英双语。** UI, AI output, tactical signals, history column headers, and voice language switch together, with automated bilingual interaction checks.<br>界面、AI 输出、战术信号、历史列名和语音语言统一切换，并有双语交互自动化检查。
 
@@ -100,9 +100,9 @@ Full details in [PRIVACY.md](PRIVACY.md). Using online translation or online spe
 - **Smaller publish output** requires .NET 10 Desktop Runtime; the self-contained publish output does **not** need a preinstalled .NET.<br>小体积发布包需要 .NET 10 Desktop Runtime；自包含发布包不需要预装 .NET。
 - **Borderless window mode is recommended** for games. Exclusive fullscreen does not guarantee third-party overlays can display.<br>游戏推荐无边框窗口模式。独占全屏不保证能显示第三方悬浮层。
 
-### Download 2.5 · 下载 2.5
+### Download 2.6 · 下载 2.6
 
-Open the [v2.5.0 release page](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.5.0), download `RiftLens-2.5.0-win-x64.zip`, extract the complete folder, and run `RiftLens.exe`. Keep the packaged `WebUI` folder beside the executable.<br>打开 [v2.5.0 Release 页面](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.5.0)，下载并完整解压 `RiftLens-2.5.0-win-x64.zip`，再运行 `RiftLens.exe`；请保留程序旁边随包提供的 `WebUI` 文件夹。
+Open the [v2.6.0 release page](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.6.0), download `RiftLens-2.6.0-win-x64.zip`, extract the complete folder, and run `RiftLens.exe`. Keep the packaged `WebUI` folder beside the executable.<br>打开 [v2.6.0 Release 页面](https://github.com/Nixz0824/RiftLens-LoL-Korean-Translator-Purely-Visual/releases/tag/v2.6.0)，下载并完整解压 `RiftLens-2.6.0-win-x64.zip`，再运行 `RiftLens.exe`；请保留程序旁边随包提供的 `WebUI` 文件夹。
 
 ### Build from Source · 从源码运行
 
