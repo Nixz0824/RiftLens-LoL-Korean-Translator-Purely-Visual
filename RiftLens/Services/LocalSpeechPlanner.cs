@@ -34,9 +34,10 @@ public static class LocalSpeechPlanner
             result.DisplayTranslation = request.Language == AppLanguage.English
                 ? $"{result.Speaker}: {body}"
                 : $"{result.Speaker}：{body}";
+            // Preserve exclamation and question marks so TTS keeps natural urgency and intonation.
             result.SpokenSummary = string.Join(
-                request.Language == AppLanguage.English ? ". " : "。",
-                result.DisplayLines.Select(line => line.Trim().TrimEnd('.', '。', '!', '！')));
+                request.Language == AppLanguage.English ? ", " : "，",
+                result.DisplayLines.Select(line => line.Trim().TrimEnd('.', '。')));
         }
 
         InferCategory(result, request);

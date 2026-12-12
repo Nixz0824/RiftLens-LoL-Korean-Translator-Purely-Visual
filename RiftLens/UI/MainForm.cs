@@ -169,6 +169,36 @@ public sealed class MainForm : Form
             case SpatialAction.ApiEndpointChanged when value is ApiEndpointUpdate endpoint:
                 await SaveApiEndpointAsync(endpoint);
                 break;
+            case SpatialAction.TranslationModeChanged when value is int translationMode:
+                _settings.TranslationMode = translationMode == (int)TranslationProviderMode.CustomApi
+                    ? TranslationProviderMode.CustomApi
+                    : TranslationProviderMode.BuiltInLocal;
+                _workspace.TranslationMode = (int)_settings.TranslationMode;
+                await _settingsStore.SaveAsync(_settings);
+                UpdateReadiness();
+                SetStatus(_settings.TranslationMode == TranslationProviderMode.BuiltInLocal
+                    ? L("已切换为默认本地免 Key 翻译（自动优先本地词典与本机 Ollama）。",
+                        "Switched to built-in zero-key local translation (local glossary + auto Ollama).")
+                    : L("已切换为高级自定义 API 翻译模式。",
+                        "Switched to custom OpenAI-compatible API translation mode."));
+                break;
+            case SpatialAction.VoicePresetChanged when value is string voicePreset:
+                _settings.VoicePreset = string.IsNullOrWhiteSpace(voicePreset)
+                    ? EdgeNeuralSpeechClient.DefaultChineseVoice
+                    : voicePreset.Trim();
+                _speech.SetVoicePreset(_settings.VoicePreset);
+                _workspace.VoicePreset = _settings.VoicePreset;
+                await _settingsStore.SaveAsync(_settings);
+                break;
+            case SpatialAction.UrgentAudioCueChanged when value is bool cueEnabled:
+                _settings.UrgentAudioCueEnabled = cueEnabled;
+                _speech.SetUrgentAudioCueEnabled(cueEnabled);
+                _workspace.UrgentAudioCueEnabled = cueEnabled;
+                await _settingsStore.SaveAsync(_settings);
+                break;
+            case SpatialAction.ProbeLocalTts:
+                await ProbeLocalTtsAsync();
+                break;
             case SpatialAction.TtsEndpointChanged when value is TtsEndpointUpdate ttsEndpoint:
                 await SaveTtsEndpointAsync(ttsEndpoint);
                 break;
@@ -452,6 +482,8 @@ public sealed class MainForm : Form
             _settings.Presets = CapturePreset.CreateDefaults();
         }
         _speech.SetOutputDevice(_settings.OutputDeviceIndex);
+        _speech.SetVoicePreset(_settings.VoicePreset);
+        _speech.SetUrgentAudioCueEnabled(_settings.UrgentAudioCueEnabled);
         ConfigureCustomSpeechClientIfNeeded();
         UpdateGlobalHotkeys();
         _workspace.OutputDevices = NaturalSpeechService.GetOutputDevices();
@@ -573,12 +605,13 @@ public sealed class MainForm : Form
             return;
         }
 
-        if (!_hasApiKey && string.IsNullOrWhiteSpace(_credentialStore.ReadApiKey()))
+        var needsApiKey = visionMode || _settings.TranslationMode == TranslationProviderMode.CustomApi;
+        if (needsApiKey && !_hasApiKey && string.IsNullOrWhiteSpace(_credentialStore.ReadApiKey()))
         {
             _workspace.FocusApiKey();
             SetStatus(L(
-                "请填写并安全保存 API Key，然后返回首页开始翻译。",
-                "Enter and securely save an API key, then return home to start translating."));
+                "当前为自定义 API / Vision 模式，请保存 API Key，或在更多设置中切换为「默认本地免 Key」。",
+                "Custom API / Vision mode requires an API key. Save a key or switch to Built-in local mode in More settings."));
             return;
         }
 
@@ -696,11 +729,12 @@ public sealed class MainForm : Form
 
             var key = _credentialStore.ReadApiKey();
             _hasApiKey = !string.IsNullOrWhiteSpace(key);
-            if (!_hasApiKey)
+            var usesCustomApi = _settings.TranslationMode == TranslationProviderMode.CustomApi;
+            if ((usesCustomApi || visionMode) && !_hasApiKey)
             {
                 throw new InvalidOperationException(L(
-                    "请先安全保存 API Key。",
-                    "Securely save an API key first."));
+                    "请先安全保存 API Key，或切换为默认本地免 Key 模式。",
+                    "Save an API key first, or switch to Built-in local mode."));
             }
 
             if (visionMode && !_settings.VisionPrivacyConsent)
@@ -710,10 +744,12 @@ public sealed class MainForm : Form
                     "Consent to sending only the selected crop to DeepSeek Vision first."));
             }
 
-            ITranslationService translator = new OpenAiCompatibleTranslationService(
-                _settings.ApiBaseUrl,
-                _settings.ApiModel,
-                key!);
+            ITranslationService translator = usesCustomApi
+                ? new OpenAiCompatibleTranslationService(
+                    _settings.ApiBaseUrl,
+                    _settings.ApiModel,
+                    key!)
+                : new LocalSmartTranslationService(_heroes);
             IVisionOcrService? visionOcr = visionMode
                 ? new DeepSeekVisionOcrService(_settings.ApiBaseUrl, key!, model: _settings.VisionApiModel)
                 : null;
@@ -1178,9 +1214,15 @@ public sealed class MainForm : Form
         _workspace.RegionSummary = regionReady
             ? _settings.CaptureRegion.ToString()
             : L("尚未框选需要识别的文字区域", "No text recognition region selected");
+        _workspace.TranslationMode = (int)_settings.TranslationMode;
         _workspace.ApiBaseUrl = _settings.ApiBaseUrl;
         _workspace.ModelName = _settings.ApiModel;
         _workspace.VisionModelName = _settings.VisionApiModel;
+        _workspace.VoicePreset = _settings.VoicePreset;
+        _workspace.UrgentAudioCueEnabled = _settings.UrgentAudioCueEnabled;
+        _workspace.CustomTtsBaseUrl = _settings.CustomTtsBaseUrl;
+        _workspace.CustomTtsModel = _settings.CustomTtsModel;
+        _workspace.CustomTtsVoice = _settings.CustomTtsVoice;
         _workspace.RecognitionMode = (int)_settings.RecognitionMode;
         _workspace.VisionPrivacyConsent = _settings.VisionPrivacyConsent;
         _workspace.AppVersion = DisplayVersion;
@@ -1294,6 +1336,29 @@ public sealed class MainForm : Form
             $"Updated API endpoint and model ({model}). Applies on next start."));
     }
 
+    private async Task ProbeLocalTtsAsync()
+    {
+        SetStatus(L("正在检测本机神经语音服务（Kokoro / CosyVoice / 本地 TTS）…", "Probing local neural TTS servers…"));
+        var found = await LocalServiceProbe.TryDetectLocalTtsAsync();
+        if (found is null)
+        {
+            SetStatus(L(
+                "未检测到本机 TTS 服务（端口 8880 / 9880 / 5050）；已继续使用内置高码率自然语音。",
+                "No local TTS server detected on ports 8880/9880/5050; continuing with built-in natural voice."));
+            return;
+        }
+
+        _settings.CustomTtsBaseUrl = found.BaseUrl;
+        _settings.CustomTtsModel = found.Model;
+        _settings.CustomTtsVoice = found.Voice;
+        ConfigureCustomSpeechClientIfNeeded();
+        await _settingsStore.SaveAsync(_settings);
+        _workspace.ApplySettings(_settings, _settings.MinimizeAfterStart);
+        SetStatus(L(
+            $"已检测到并切换到本机语音服务：{found.Name}（{found.BaseUrl}）。",
+            $"Detected and switched to local TTS: {found.Name} ({found.BaseUrl})."));
+    }
+
     private async Task SaveTtsEndpointAsync(TtsEndpointUpdate endpoint)
     {
         var baseUrl = endpoint.BaseUrl.Trim();
@@ -1399,6 +1464,9 @@ public sealed class MainForm : Form
 
             _credentialStore.SaveApiKey(apiKey);
             _hasApiKey = true;
+            _settings.TranslationMode = TranslationProviderMode.CustomApi;
+            _workspace.TranslationMode = (int)_settings.TranslationMode;
+            await _settingsStore.SaveAsync(_settings);
             _workspace.ApiKeyText = string.Empty;
             await _settingsStore.SaveAsync(_settings);
             SetStatus(L(
@@ -1489,7 +1557,7 @@ public sealed class MainForm : Form
         get
         {
             var version = typeof(MainForm).Assembly.GetName().Version;
-            return version is null ? "2.4.0" : version.ToString(3);
+            return version is null ? "2.5.0" : version.ToString(3);
         }
     }
 

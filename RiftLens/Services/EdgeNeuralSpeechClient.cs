@@ -9,39 +9,77 @@ using RiftLens.Models;
 
 namespace RiftLens.Services;
 
-internal sealed class EdgeNeuralSpeechClient : ISpeechSynthesizer
+public sealed class EdgeNeuralSpeechClient : ISpeechSynthesizer
 {
+    public const string DefaultChineseVoice = "zh-CN-YunxiNeural";
+    public const string DefaultEnglishVoice = "en-US-JennyNeural";
+
     private const string TrustedClientToken = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
     private const string ProtocolVersion = "1-143.0.3650.75";
     private const long WindowsEpochSeconds = 11_644_473_600;
     private const long TicksPerSecond = 10_000_000;
     private const long TokenWindowTicks = 3_000_000_000;
 
+    private static readonly Dictionary<string, (string Locale, string FullVoiceName)> VoiceRegistry =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["zh-CN-YunxiNeural"] = ("zh-CN", "zh-CN, YunxiNeural"),
+            ["zh-CN-XiaoyiNeural"] = ("zh-CN", "zh-CN, XiaoyiNeural"),
+            ["zh-CN-XiaoxiaoNeural"] = ("zh-CN", "zh-CN, XiaoxiaoNeural"),
+            ["zh-CN-YunyangNeural"] = ("zh-CN", "zh-CN, YunyangNeural"),
+            ["zh-CN-liaoning-XiaobeiNeural"] = ("zh-CN", "zh-CN-liaoning, XiaobeiNeural"),
+            ["en-US-JennyNeural"] = ("en-US", "en-US, JennyNeural"),
+            ["en-US-GuyNeural"] = ("en-US", "en-US, GuyNeural"),
+            ["en-US-AriaNeural"] = ("en-US", "en-US, AriaNeural")
+        };
+
     // Shared clock-skew correction (seconds) automatically updated if Bing rejects
     // a request with HTTP 403 due to local Windows clock drift.
     private static long _clockSkewSeconds;
 
-    public async Task<byte[]> SynthesizeAsync(
+    public Task<byte[]> SynthesizeAsync(
         string text,
         int ratePercent,
         AppLanguage language,
+        CancellationToken cancellationToken) =>
+        SynthesizeAsync(new SpeechSynthesisRequest(text, ratePercent, language), cancellationToken);
+
+    public async Task<byte[]> SynthesizeAsync(
+        SpeechSynthesisRequest request,
         CancellationToken cancellationToken)
     {
         try
         {
-            return await SynthesizeOnceAsync(text, ratePercent, language, cancellationToken);
+            return await SynthesizeOnceAsync(request, cancellationToken);
         }
         catch (WebSocketException) when (!cancellationToken.IsCancellationRequested)
         {
             // Retry once after clock-skew adjustment or transient handshake failure.
-            return await SynthesizeOnceAsync(text, ratePercent, language, cancellationToken);
+            return await SynthesizeOnceAsync(request, cancellationToken);
         }
     }
 
+    public static (string Locale, string FullVoiceName) ResolveVoice(string? preset, AppLanguage language)
+    {
+        if (!string.IsNullOrWhiteSpace(preset)
+            && VoiceRegistry.TryGetValue(preset.Trim(), out var resolved))
+        {
+            var matchesLanguage = language == AppLanguage.English
+                ? resolved.Locale.StartsWith("en-", StringComparison.OrdinalIgnoreCase)
+                : resolved.Locale.StartsWith("zh-", StringComparison.OrdinalIgnoreCase);
+            if (matchesLanguage)
+            {
+                return resolved;
+            }
+        }
+
+        return language == AppLanguage.English
+            ? VoiceRegistry[DefaultEnglishVoice]
+            : VoiceRegistry[DefaultChineseVoice];
+    }
+
     private static async Task<byte[]> SynthesizeOnceAsync(
-        string text,
-        int ratePercent,
-        AppLanguage language,
+        SpeechSynthesisRequest request,
         CancellationToken cancellationToken)
     {
         using var socket = new ClientWebSocket();
@@ -72,44 +110,44 @@ internal sealed class EdgeNeuralSpeechClient : ISpeechSynthesizer
         }
 
         var timestamp = Timestamp();
+        // Use 96 kbps mono MP3 (double the default 48 kbps) to avoid metallic compression artifacts.
         var config =
             $"X-Timestamp:{timestamp}\r\n"
             + "Content-Type:application/json; charset=utf-8\r\n"
             + "Path:speech.config\r\n\r\n"
             + "{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":"
             + "{\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"},"
-            + "\"outputFormat\":\"audio-24khz-48kbitrate-mono-mp3\"}}}}";
+            + "\"outputFormat\":\"audio-24khz-96kbitrate-mono-mp3\"}}}}";
         await SendTextAsync(socket, config, cancellationToken);
 
         var requestId = NewId();
-        var escapedText = SecurityElement.Escape(text) ?? string.Empty;
-        var signedRate = Math.Clamp(ratePercent, -50, 50).ToString("+0;-0;0", CultureInfo.InvariantCulture) + "%";
-
-        // 根据文本中情绪标点自动调整 SSML prosody 音高
-        var pitch = DetectEmotionalPitch(text);
-        var signedPitch = pitch.ToString("+0;-0;0", CultureInfo.InvariantCulture) + "Hz";
-        // 疑问句稍微放慢语速让语调更清晰
-        var effectiveRate = signedRate;
-        if (text.Contains('？') || text.EndsWith('?'))
+        var escapedText = SecurityElement.Escape(request.Text) ?? string.Empty;
+        // Adjust speaking rate gently by urgency/question without artificial pitch shifting
+        // (artificial pitch shifts introduce robotic vocoder artifacts).
+        var adjustedRate = request.RatePercent;
+        if (request.Priority >= 3)
         {
-            var baseRate = Math.Clamp(ratePercent, -50, 50);
-            baseRate = (int)(baseRate * 0.88);
-            effectiveRate = baseRate.ToString("+0;-0;0", CultureInfo.InvariantCulture) + "%";
+            adjustedRate += 6;
         }
+        else if (request.Text.Contains('？') || request.Text.EndsWith('?'))
+        {
+            adjustedRate -= 5;
+        }
+        var effectiveRate = Math.Clamp(adjustedRate, -45, 50)
+            .ToString("+0;-0;0", CultureInfo.InvariantCulture) + "%";
 
-        var locale = language == AppLanguage.English ? "en-US" : "zh-CN";
-        var voiceName = language == AppLanguage.English ? "en-US, JennyNeural" : "zh-CN, XiaoxiaoNeural";
+        var (locale, voiceName) = ResolveVoice(request.VoicePreset, request.Language);
         var ssml =
             $"X-RequestId:{requestId}\r\n"
             + $"Content-Type:application/ssml+xml\r\nX-Timestamp:{Timestamp()}\r\nPath:ssml\r\n\r\n"
             + $"<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{locale}'>"
             + $"<voice name='Microsoft Server Speech Text to Speech Voice ({voiceName})'>"
-            + $"<prosody pitch='{signedPitch}' rate='{effectiveRate}' volume='+0%'>{escapedText}</prosody>"
+            + $"<prosody rate='{effectiveRate}' volume='+0%'>{escapedText}</prosody>"
             + "</voice></speak>";
         await SendTextAsync(socket, ssml, cancellationToken);
 
-        using var audio = new MemoryStream(capacity: 16 * 1024);
-        using var message = new MemoryStream(capacity: 16 * 1024);
+        using var audio = new MemoryStream(capacity: 24 * 1024);
+        using var message = new MemoryStream(capacity: 24 * 1024);
         var buffer = ArrayPool<byte>.Shared.Rent(32 * 1024);
         try
         {
@@ -158,9 +196,9 @@ internal sealed class EdgeNeuralSpeechClient : ISpeechSynthesizer
 
         if (audio.Length == 0)
         {
-            throw new InvalidOperationException(language == AppLanguage.English
-                ? "Jenny Neural did not return audio."
-                : "晓晓服务没有返回音频。");
+            throw new InvalidOperationException(request.Language == AppLanguage.English
+                ? "Neural voice service did not return audio."
+                : "神经语音服务没有返回音频。");
         }
         return audio.ToArray();
     }
@@ -239,17 +277,4 @@ internal sealed class EdgeNeuralSpeechClient : ISpeechSynthesizer
         DateTime.UtcNow.ToString("ddd MMM dd yyyy HH:mm:ss 'GMT+0000 (Coordinated Universal Time)'", CultureInfo.InvariantCulture);
 
     private static string NewId() => Guid.NewGuid().ToString("N");
-
-    private static int DetectEmotionalPitch(string text)
-    {
-        if (text.Contains('！') || text.EndsWith('!'))
-        {
-            return 4;
-        }
-        if (text.Contains('？') || text.EndsWith('?'))
-        {
-            return 2;
-        }
-        return 0;
-    }
 }

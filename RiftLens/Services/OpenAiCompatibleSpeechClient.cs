@@ -7,19 +7,21 @@ using RiftLens.Models;
 namespace RiftLens.Services;
 
 /// <summary>
-/// OpenAI-compatible TTS client (<c>POST /audio/speech</c>) supporting OpenAI TTS
-/// as well as local self-hosted neural servers (e.g. sherpa-onnx, Kokoro-FastAPI,
-/// CosyVoice, or Edge-TTS proxies) that return MP3 audio.
+/// OpenAI-compatible TTS client (<c>POST /audio/speech</c>) supporting expressive LLM TTS
+/// endpoints (such as OpenAI <c>gpt-4o-mini-tts</c>, Doubao/CosyVoice/MiniMax compatible gateways)
+/// as well as local self-hosted neural servers (e.g. Kokoro-FastAPI, sherpa-onnx).
+/// Automatically downgrades the optional <c>instructions</c> field on HTTP 400/422.
 /// </summary>
 public sealed class OpenAiCompatibleSpeechClient : ISpeechSynthesizer, IDisposable
 {
-    public const string DefaultModel = "tts-1";
+    public const string DefaultModel = "gpt-4o-mini-tts";
     public const string DefaultChineseVoice = "alloy";
     public const string DefaultEnglishVoice = "alloy";
 
     private readonly HttpClient _httpClient;
     private readonly string _model;
     private readonly string _voice;
+    private int _omitInstructions;
 
     public OpenAiCompatibleSpeechClient(
         string baseUrl,
@@ -45,29 +47,35 @@ public sealed class OpenAiCompatibleSpeechClient : ISpeechSynthesizer, IDisposab
         _voice = string.IsNullOrWhiteSpace(voice) ? string.Empty : voice.Trim();
     }
 
-    public async Task<byte[]> SynthesizeAsync(
+    public Task<byte[]> SynthesizeAsync(
         string text,
         int ratePercent,
         AppLanguage language,
+        CancellationToken cancellationToken) =>
+        SynthesizeAsync(new SpeechSynthesisRequest(text, ratePercent, language), cancellationToken);
+
+    public async Task<byte[]> SynthesizeAsync(
+        SpeechSynthesisRequest request,
         CancellationToken cancellationToken)
     {
-        var speed = Math.Clamp(1.0 + ratePercent / 100.0, 0.5, 2.0);
+        var speed = Math.Clamp(1.0 + request.RatePercent / 100.0, 0.5, 2.0);
         var resolvedVoice = !string.IsNullOrEmpty(_voice)
             ? _voice
-            : (language == AppLanguage.English ? DefaultEnglishVoice : DefaultChineseVoice);
-        var payload = new
+            : (request.Language == AppLanguage.English ? DefaultEnglishVoice : DefaultChineseVoice);
+        var payload = new Dictionary<string, object?>
         {
-            model = _model,
-            input = text,
-            voice = resolvedVoice,
-            response_format = "mp3",
-            speed = Math.Round(speed, 2)
+            ["model"] = _model,
+            ["input"] = request.Text,
+            ["voice"] = resolvedVoice,
+            ["response_format"] = "mp3",
+            ["speed"] = Math.Round(speed, 2)
         };
-        using var content = new StringContent(
-            JsonSerializer.Serialize(payload),
-            Encoding.UTF8,
-            "application/json");
-        using var response = await _httpClient.PostAsync("audio/speech", content, cancellationToken);
+        if (Volatile.Read(ref _omitInstructions) == 0 && !string.IsNullOrWhiteSpace(request.StyleInstruction))
+        {
+            payload["instructions"] = request.StyleInstruction;
+        }
+
+        using var response = await SendAsync(payload, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -84,6 +92,35 @@ public sealed class OpenAiCompatibleSpeechClient : ISpeechSynthesizer, IDisposab
     }
 
     public void Dispose() => _httpClient.Dispose();
+
+    private async Task<HttpResponseMessage> SendAsync(
+        Dictionary<string, object?> payload,
+        CancellationToken cancellationToken)
+    {
+        var response = await PostAsync(payload, cancellationToken);
+        if (response.IsSuccessStatusCode
+            || (int)response.StatusCode is not (400 or 422)
+            || !payload.ContainsKey("instructions"))
+        {
+            return response;
+        }
+
+        response.Dispose();
+        Volatile.Write(ref _omitInstructions, 1);
+        payload.Remove("instructions");
+        return await PostAsync(payload, cancellationToken);
+    }
+
+    private async Task<HttpResponseMessage> PostAsync(
+        Dictionary<string, object?> payload,
+        CancellationToken cancellationToken)
+    {
+        using var content = new StringContent(
+            JsonSerializer.Serialize(payload),
+            Encoding.UTF8,
+            "application/json");
+        return await _httpClient.PostAsync("audio/speech", content, cancellationToken);
+    }
 
     internal static Uri NormalizeBaseAddress(string baseUrl)
     {

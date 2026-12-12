@@ -27,6 +27,10 @@ public sealed class NaturalSpeechService : IDisposable
     private int _purgeRequested;
     private int _configuredVolume = 65;
     private int _outputDeviceNumber = -1;
+    private string _voicePreset = EdgeNeuralSpeechClient.DefaultChineseVoice;
+    private int _urgentAudioCueEnabled = 1;
+    private string? _lastSpokenSpeaker;
+    private DateTimeOffset _lastSpokenAtUtc = DateTimeOffset.MinValue;
     private bool _disposed;
     private DateTimeOffset _onlineDisabledUntil;
     private bool _fallbackReported;
@@ -62,6 +66,23 @@ public sealed class NaturalSpeechService : IDisposable
     public void SetOutputDevice(int deviceNumber)
     {
         Volatile.Write(ref _outputDeviceNumber, deviceNumber < 0 ? -1 : deviceNumber);
+    }
+
+    public void SetVoicePreset(string? preset)
+    {
+        var next = string.IsNullOrWhiteSpace(preset)
+            ? EdgeNeuralSpeechClient.DefaultChineseVoice
+            : preset.Trim();
+        if (!string.Equals(Volatile.Read(ref _voicePreset), next, StringComparison.OrdinalIgnoreCase))
+        {
+            Volatile.Write(ref _voicePreset, next);
+            _audioCache.Clear();
+        }
+    }
+
+    public void SetUrgentAudioCueEnabled(bool enabled)
+    {
+        Volatile.Write(ref _urgentAudioCueEnabled, enabled ? 1 : 0);
     }
 
     public void ConfigureSynthesizer(ISpeechSynthesizer? synthesizer)
@@ -337,7 +358,18 @@ public sealed class NaturalSpeechService : IDisposable
             deadlineLimited = remaining <= TimeSpan.FromSeconds(7);
             timeout.CancelAfter(deadlineLimited ? remaining : TimeSpan.FromSeconds(7));
             var ratePercent = item.Rate * 8;
-            var cacheKey = new AudioCacheKey(item.Text, ratePercent, item.Language);
+            var voicePreset = Volatile.Read(ref _voicePreset);
+            var naturalized = SpokenTextNaturalizer.PrepareForSpeech(
+                item.Text,
+                item.Language,
+                item.Priority,
+                ref _lastSpokenSpeaker,
+                ref _lastSpokenAtUtc,
+                DateTimeOffset.UtcNow);
+            var spokenText = string.IsNullOrWhiteSpace(naturalized.SpokenText)
+                ? item.Text
+                : naturalized.SpokenText;
+            var cacheKey = new AudioCacheKey(spokenText, ratePercent, item.Language, item.Priority, voicePreset);
             var fromCache = _audioCache.TryGet(cacheKey, out var audio);
             if (!fromCache)
             {
@@ -351,8 +383,15 @@ public sealed class NaturalSpeechService : IDisposable
                     client = _neuralClient;
                     _currentSynthesis = timeout;
                 }
+                var synthesisRequest = new SpeechSynthesisRequest(
+                    spokenText,
+                    ratePercent,
+                    item.Language,
+                    item.Priority,
+                    voicePreset,
+                    naturalized.StyleInstruction);
                 audio = client
-                    .SynthesizeAsync(item.Text, ratePercent, item.Language, timeout.Token)
+                    .SynthesizeAsync(synthesisRequest, timeout.Token)
                     .GetAwaiter()
                     .GetResult();
                 lock (_activeGate)
@@ -373,12 +412,19 @@ public sealed class NaturalSpeechService : IDisposable
             {
                 _neuralReported = true;
                 StatusChanged?.Invoke(item.Language == AppLanguage.English
-                    ? "Jenny Neural voice connected."
-                    : "已连接晓晓神经语音。");
+                    ? "Neural voice connected."
+                    : "神经语音已就绪。");
+            }
+
+            if (item.Priority >= 3 && !item.IsTactical && Volatile.Read(ref _urgentAudioCueEnabled) == 1)
+            {
+                AudioCueGenerator.PlayUrgentChime(
+                    Volatile.Read(ref _outputDeviceNumber),
+                    Volatile.Read(ref _configuredVolume));
             }
 
             PlayMp3(audio, item);
-            if (!fromCache && audio.Length > 0 && item.Text.Length <= 80)
+            if (!fromCache && audio.Length > 0 && spokenText.Length <= 80)
             {
                 _audioCache.Set(cacheKey, audio);
             }
@@ -619,7 +665,12 @@ public sealed class NaturalSpeechService : IDisposable
         }
     }
 
-    private readonly record struct AudioCacheKey(string Text, int RatePercent, AppLanguage Language);
+    private readonly record struct AudioCacheKey(
+        string Text,
+        int RatePercent,
+        AppLanguage Language,
+        int Priority,
+        string VoicePreset);
 
     private sealed record SpeechItem(
         string Text,

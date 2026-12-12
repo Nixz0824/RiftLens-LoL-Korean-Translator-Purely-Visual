@@ -49,9 +49,12 @@ internal sealed class WebWorkspace : UserControl
     public bool SpeechAvailable { get; set; } = true;
     public string StatusMessage { get; set; } = "正在读取配置…";
     public string RegionSummary { get; set; } = "尚未框选需要识别的文字区域";
+    public int TranslationMode { get; set; }
     public string ApiBaseUrl { get; set; } = "https://api.deepseek.com";
     public string ModelName { get; set; } = "deepseek-v4-flash";
     public string VisionModelName { get; set; } = DeepSeekVisionOcrService.ModelName;
+    public string VoicePreset { get; set; } = EdgeNeuralSpeechClient.DefaultChineseVoice;
+    public bool UrgentAudioCueEnabled { get; set; } = true;
     public string CustomTtsBaseUrl { get; set; } = string.Empty;
     public string CustomTtsModel { get; set; } = OpenAiCompatibleSpeechClient.DefaultModel;
     public string CustomTtsVoice { get; set; } = string.Empty;
@@ -60,7 +63,7 @@ internal sealed class WebWorkspace : UserControl
     public string RecentTranslation { get; set; } = string.Empty;
     public string RecentMeta { get; set; } = string.Empty;
     public string RecentSilenceReason { get; set; } = string.Empty;
-    public string AppVersion { get; set; } = "2.4.0";
+    public string AppVersion { get; set; } = "2.5.0";
     public int ActivePresetIndex { get; set; } = -1;
     public IReadOnlyList<string> PresetNames { get; set; } = Array.Empty<string>();
     public int Volume { get; set; } = 65;
@@ -153,9 +156,12 @@ internal sealed class WebWorkspace : UserControl
         CloseToTray = settings.CloseToTray;
         OverlayOpacity = (int)Math.Round(settings.OverlayOpacity * 100);
         OverlayPlacementIndex = (int)settings.OverlayPlacement;
+        TranslationMode = (int)settings.TranslationMode;
         ApiBaseUrl = settings.ApiBaseUrl;
         ModelName = settings.ApiModel;
         VisionModelName = settings.VisionApiModel;
+        VoicePreset = settings.VoicePreset;
+        UrgentAudioCueEnabled = settings.UrgentAudioCueEnabled;
         CustomTtsBaseUrl = settings.CustomTtsBaseUrl;
         CustomTtsModel = settings.CustomTtsModel;
         CustomTtsVoice = settings.CustomTtsVoice;
@@ -348,8 +354,12 @@ internal sealed class WebWorkspace : UserControl
             "selectDisplayRegion" => SpatialAction.SelectDisplayRegion,
             "testOcr" => SpatialAction.TestOcr,
             "saveApiKey" => SpatialAction.SaveApiKey,
+            "translationModeChanged" => SpatialAction.TranslationModeChanged,
             "apiEndpointChanged" => SpatialAction.ApiEndpointChanged,
             "ttsEndpointChanged" => SpatialAction.TtsEndpointChanged,
+            "voicePresetChanged" => SpatialAction.VoicePresetChanged,
+            "urgentAudioCueChanged" => SpatialAction.UrgentAudioCueChanged,
+            "probeLocalTts" => SpatialAction.ProbeLocalTts,
             "globalHotkeysChanged" => SpatialAction.GlobalHotkeysChanged,
             "showApiHelp" => SpatialAction.ShowApiHelp,
             "clearHistory" => SpatialAction.ClearHistory,
@@ -410,15 +420,15 @@ internal sealed class WebWorkspace : UserControl
             "volumeChanged" or "speechRateChanged" or "outputDeviceChanged" or "speechFilterChanged"
                 or "outputModeChanged" or "systemFilterChanged" or "overlayOpacityChanged"
                 or "overlayPlacementChanged" or "applyPreset" or "speechPresetChanged"
-                or "recognitionModeChanged" => ReadInt(message.Payload),
+                or "recognitionModeChanged" or "translationModeChanged" => ReadInt(message.Payload),
             "toggleAutoSpeech" or "changeOnlyChanged" or "signalVoiceChanged"
                 or "urgentPlayerSpeechChanged" or "importantPlayerSpeechChanged" or "neutralPlayerSpeechChanged"
                 or "tacticalSignalsChanged" or "killEventsChanged" or "objectiveEventsChanged"
                 or "clientRemindersChanged" or "otherSystemEventsChanged" or "keepEmotionChanged"
                 or "floatingButtonChanged" or "lowUsageChanged" or "minimizeAfterStartChanged"
                 or "closeToTrayChanged" or "onboardingCompleted" or "saveTranslationHistoryChanged"
-                or "visionPrivacyConsentChanged" or "globalHotkeysChanged" => ReadBool(message.Payload),
-            "languageChanged" or "interfacePaletteChanged" or "customThemeColorChanged" => ReadString(message.Payload),
+                or "visionPrivacyConsentChanged" or "globalHotkeysChanged" or "urgentAudioCueChanged" => ReadBool(message.Payload),
+            "languageChanged" or "interfacePaletteChanged" or "customThemeColorChanged" or "voicePresetChanged" => ReadString(message.Payload),
             _ => null
         };
         ActionRequested?.Invoke(mapped.Value, value);
@@ -455,9 +465,12 @@ internal sealed class WebWorkspace : UserControl
                 speechAvailable = SpeechAvailable,
                 statusMessage = StatusMessage,
                 regionSummary = RegionSummary,
+                translationMode = TranslationMode,
                 apiBaseUrl = ApiBaseUrl,
                 modelName = ModelName,
                 visionModelName = VisionModelName,
+                voicePreset = VoicePreset,
+                urgentAudioCueEnabled = UrgentAudioCueEnabled,
                 customTtsBaseUrl = CustomTtsBaseUrl,
                 customTtsModel = CustomTtsModel,
                 customTtsVoice = CustomTtsVoice,

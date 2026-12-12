@@ -550,7 +550,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--surface-soft) 72%, transpa
 }
 .advanced-row .advanced-input { grid-column: 2 / 4; }
 .advanced-row output { min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
-.endpoint-actions { margin-top: 8px; display: flex; justify-content: flex-end; }
+.endpoint-actions { margin-top: 8px; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .segment { display: grid; grid-template-columns: repeat(3, 1fr); overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--paper); }
 .segment button { min-height: 32px; padding: 0 8px; border: 0; border-right: 1px solid var(--line); background: transparent; font-size: 11.5px; }
 .segment button:last-child { border-right: 0; }
